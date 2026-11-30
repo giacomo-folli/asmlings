@@ -1,6 +1,6 @@
 use unicorn_engine::{
     RegisterX86, Unicorn,
-    unicorn_const::{uc_error, Arch, Mode, Prot},
+    unicorn_const::{Arch, Mode, Prot, uc_error},
 };
 
 use crate::{
@@ -45,8 +45,7 @@ fn new_emu<'a>(code: &[u8]) -> anyhow::Result<Unicorn<'a, ()>> {
     emu.mem_map(MEM_BASE, MEM_SIZE, Prot::ALL)
         .map_err(|e| anyhow::anyhow!("mem_map failed: {:?}", e))?;
 
-    emu.mem_write(LOAD_ADDR, code)
-        .map_err(|e| anyhow::anyhow!("mem_write failed: {:?}", e))?;
+    emu.mem_write(LOAD_ADDR, code).map_err(|e| anyhow::anyhow!("mem_write failed: {:?}", e))?;
 
     // Initialize stack
     emu.reg_write(RegisterX86::SP, 0xFFF0)
@@ -75,7 +74,8 @@ pub fn run_programmatic_suite(
             // Subroutine execution
             let sub_addr = *labels.get(target_label).ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Label '{}' not found in assembled output. Make sure the subroutine is defined in the exercise.",
+                    "Label '{}' not found in assembled output. Make sure the subroutine is \
+                     defined in the exercise.",
                     target_label
                 )
             })?;
@@ -85,7 +85,7 @@ pub fn run_programmatic_suite(
             let current_sp = emu.reg_read(RegisterX86::SP)?;
             let new_sp = current_sp - 2;
             emu.reg_write(RegisterX86::SP, new_sp)?;
-            
+
             let sentinel_addr: u16 = 0x0000;
             emu.mem_write(new_sp, &sentinel_addr.to_le_bytes())?;
 
@@ -101,25 +101,23 @@ pub fn run_programmatic_suite(
         let max_insns: usize = 10_000;
         if let Err(e) = emu.emu_start(start_addr, end_addr, 0, max_insns) {
             let detail = match e {
-                uc_error::INSN_INVALID => {
-                    "Invalid instruction encountered. Check that your opcodes and \
-                     operands are valid for 16-bit real mode."
-                        .to_string()
-                }
+                uc_error::INSN_INVALID => "Invalid instruction encountered. Check that your \
+                                           opcodes and operands are valid for 16-bit real mode."
+                    .to_string(),
                 uc_error::READ_UNMAPPED | uc_error::WRITE_UNMAPPED | uc_error::FETCH_UNMAPPED => {
                     format!(
-                        "Memory access to unmapped address ({:?}). Make sure your \
-                         code does not read, write, or jump outside the allocated memory region.",
+                        "Memory access to unmapped address ({:?}). Make sure your code does not \
+                         read, write, or jump outside the allocated memory region.",
                         e
                     )
-                }
-                uc_error::READ_PROT | uc_error::WRITE_PROT | uc_error::FETCH_PROT => {
-                    format!(
-                        "Memory protection violation ({:?}). Your code tried to access \
-                         memory without the right permissions.",
-                        e
-                    )
-                }
+                    .to_string()
+                },
+                uc_error::READ_PROT | uc_error::WRITE_PROT | uc_error::FETCH_PROT => format!(
+                    "Memory protection violation ({:?}). Your code tried to access memory without \
+                     the right permissions.",
+                    e
+                )
+                .to_string(),
                 _ => format!("Emulation error: {:?}", e),
             };
             anyhow::bail!("Test case '{}': {}", case.name, detail);
@@ -129,9 +127,9 @@ pub fn run_programmatic_suite(
         let ip = emu.reg_read(RegisterX86::IP)? as u64;
         if ip != end_addr {
             anyhow::bail!(
-                "Test case '{}': Execution did not reach the expected end address \
-                 (IP={:#06X}, expected {:#06X}). Your code likely contains an infinite \
-                 loop — it ran for {} instructions without finishing.",
+                "Test case '{}': Execution did not reach the expected end address (IP={:#06X}, \
+                 expected {:#06X}). Your code likely contains an infinite loop — it ran for {} \
+                 instructions without finishing.",
                 case.name,
                 ip,
                 end_addr,
@@ -150,4 +148,3 @@ pub fn run_programmatic_suite(
 
     Ok(results)
 }
-

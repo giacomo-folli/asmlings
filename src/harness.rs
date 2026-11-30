@@ -1,37 +1,52 @@
 use std::collections::HashMap;
-use unicorn_engine::{Unicorn, RegisterX86};
+
+use unicorn_engine::{RegisterX86, Unicorn};
+
 use crate::exercise::AssertionResult;
 
 pub struct ProgrammaticSuite {
     #[allow(dead_code)]
-    pub name: &'static str,
+    pub name:         &'static str,
     pub target_label: Option<&'static str>,
-    pub cases: Vec<ProgrammaticCase>,
+    pub cases:        Vec<ProgrammaticCase>,
 }
 
 pub struct ProgrammaticCase {
-    pub name: &'static str,
-    pub setup: fn(&mut Unicorn<'_, ()>, &std::collections::HashMap<String, u64>) -> anyhow::Result<()>,
-    pub verify: fn(&Unicorn<'_, ()>, &std::collections::HashMap<String, u64>) -> anyhow::Result<Vec<AssertionResult>>,
+    pub name:   &'static str,
+    pub setup:
+        fn(&mut Unicorn<'_, ()>, &std::collections::HashMap<String, u64>) -> anyhow::Result<()>,
+    pub verify: fn(
+        &Unicorn<'_, ()>,
+        &std::collections::HashMap<String, u64>,
+    ) -> anyhow::Result<Vec<AssertionResult>>,
 }
 
 pub fn set_reg(emu: &mut Unicorn<'_, ()>, reg: RegisterX86, val: u16) -> anyhow::Result<()> {
-    emu.reg_write(reg, val as u64)
-        .map_err(|e| anyhow::anyhow!("Failed to write register: {:?}", e))
+    emu.reg_write(reg, val as u64).map_err(|e| anyhow::anyhow!("Failed to write register: {:?}", e))
 }
 
-pub fn check_reg(emu: &Unicorn<'_, ()>, name: &str, reg: RegisterX86, expected: u16) -> AssertionResult {
+pub fn check_reg(
+    emu: &Unicorn<'_, ()>,
+    name: &str,
+    reg: RegisterX86,
+    expected: u16,
+) -> AssertionResult {
     let val = emu.reg_read(reg).unwrap_or(0) as u16;
     AssertionResult {
-        passed: val == expected,
-        name_str: name.to_string(),
+        passed:       val == expected,
+        name_str:     name.to_string(),
         expected_str: format!("0x{:04X}", expected),
-        actual_str: format!("0x{:04X}", val),
+        actual_str:   format!("0x{:04X}", val),
     }
 }
 
 #[allow(dead_code)]
-pub fn check_flag(emu: &Unicorn<'_, ()>, name: &str, flag: &str, expected: bool) -> AssertionResult {
+pub fn check_flag(
+    emu: &Unicorn<'_, ()>,
+    name: &str,
+    flag: &str,
+    expected: bool,
+) -> AssertionResult {
     let eflags = emu.reg_read(RegisterX86::EFLAGS).unwrap_or(0) as u32;
     let bit = match flag {
         "CF" => 0,
@@ -44,10 +59,10 @@ pub fn check_flag(emu: &Unicorn<'_, ()>, name: &str, flag: &str, expected: bool)
     };
     let val = (eflags & (1 << bit)) != 0;
     AssertionResult {
-        passed: val == expected,
-        name_str: name.to_string(),
+        passed:       val == expected,
+        name_str:     name.to_string(),
         expected_str: if expected { "1".into() } else { "0".into() },
-        actual_str: if val { "1".into() } else { "0".into() },
+        actual_str:   if val { "1".into() } else { "0".into() },
     }
 }
 
@@ -62,35 +77,39 @@ pub fn check_mem(
         Some(&addr) => addr,
         None => {
             return AssertionResult {
-                passed: false,
-                name_str: format!("[{}]", label_name),
+                passed:       false,
+                name_str:     format!("[{}]", label_name),
                 expected_str: format!("0x{:04X}", expected),
-                actual_str: format!("Label '{}' not found", label_name),
+                actual_str:   format!("Label '{}' not found", label_name),
             };
-        }
+        },
     };
 
     let mut buf = vec![0u8; size];
     if emu.mem_read(resolved, &mut buf).is_err() {
         return AssertionResult {
-            passed: false,
-            name_str: format!("[{}]", label_name),
+            passed:       false,
+            name_str:     format!("[{}]", label_name),
             expected_str: format!("0x{:04X}", expected),
-            actual_str: "Read error".into(),
+            actual_str:   "Read error".into(),
         };
     }
 
-    let val = if size == 2 {
-        u16::from_le_bytes([buf[0], buf[1]])
-    } else {
-        buf[0] as u16
-    };
+    let val = if size == 2 { u16::from_le_bytes([buf[0], buf[1]]) } else { buf[0] as u16 };
 
     AssertionResult {
-        passed: val == expected,
-        name_str: format!("[{}]", label_name),
-        expected_str: if size == 2 { format!("0x{:04X}", expected) } else { format!("0x{:02X}", expected) },
-        actual_str: if size == 2 { format!("0x{:04X}", val) } else { format!("0x{:02X}", val) },
+        passed:       val == expected,
+        name_str:     format!("[{}]", label_name),
+        expected_str: if size == 2 {
+            format!("0x{:04X}", expected).to_string()
+        } else {
+            format!("0x{:02X}", expected).to_string()
+        },
+        actual_str:   if size == 2 {
+            format!("0x{:04X}", val).to_string()
+        } else {
+            format!("0x{:02X}", val).to_string()
+        },
     }
 }
 
