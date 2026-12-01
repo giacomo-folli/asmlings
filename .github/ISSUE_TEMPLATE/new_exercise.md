@@ -3,7 +3,6 @@ name: New Exercise Proposal
 about: Suggest a new 8086 exercise for Asmlings
 title: '[EXERCISE] '
 labels: ['enhancement']
-assignees: ''
 ---
 
 ## Exercise Name/Number
