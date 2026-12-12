@@ -1,6 +1,9 @@
 <div align="center">
 
-# ⚙️ ASMLings
+<h1>
+  <img src="https://giacomo-folli.github.io/asmlings-web/logo.svg" alt="ASMLings logo" height="64" style="vertical-align: middle;">
+  ASMLings
+</h1>
 
 ### Learn 8086 Assembly Through Interactive Exercises
 
