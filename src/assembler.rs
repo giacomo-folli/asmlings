@@ -79,14 +79,13 @@ pub fn parse_labels(map_path: &Path) -> HashMap<String, u64> {
 
     for line in text.lines() {
         let tokens: Vec<&str> = line.split_whitespace().collect();
-        if tokens.len() == 3 {
-            if tokens[0] != "Real" {
-                if let Ok(addr) = u64::from_str_radix(tokens[0], 16) {
-                    let label = tokens[2].trim_start_matches('%');
-                    if !label.is_empty() && label.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                        map.insert(label.to_string(), addr);
-                    }
-                }
+        if tokens.len() == 3
+            && tokens[0] != "Real"
+            && let Ok(addr) = u64::from_str_radix(tokens[0], 16)
+        {
+            let label = tokens[2].trim_start_matches('%');
+            if !label.is_empty() && label.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                map.insert(label.to_string(), addr);
             }
         }
     }

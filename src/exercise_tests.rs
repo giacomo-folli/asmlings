@@ -71,12 +71,6 @@ macro_rules! define_exercises {
 
         #[allow(dead_code)]
         impl ExerciseName {
-            pub fn as_str(&self) -> &'static str {
-                match self {
-                    $(Self::$variant => $string_name,)*
-                }
-            }
-
             pub fn all_names() -> &'static [&'static str] {
                 &[$($string_name),*]
             }

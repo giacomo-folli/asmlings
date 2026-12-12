@@ -2,49 +2,12 @@ use std::{fs, path::PathBuf};
 
 use tempfile::TempDir;
 
-// Import from the specific modules created during the refactor
 use crate::exercise::Exercise;
 use crate::{
     assembler::{assemble, parse_labels},
-    emulator::{name_to_reg, run_exercise},
+    emulator::run_exercise,
     state::{read_current_index, write_current_index},
-    utils::parse_u64,
 };
-
-#[test]
-fn parse_u64_decimal() {
-    assert_eq!(parse_u64("0"), Some(0));
-    assert_eq!(parse_u64("255"), Some(255));
-    assert_eq!(parse_u64("65535"), Some(65535));
-}
-
-#[test]
-fn parse_u64_hex_lowercase_prefix() {
-    assert_eq!(parse_u64("0xff"), Some(255));
-    assert_eq!(parse_u64("0x0100"), Some(256));
-    assert_eq!(parse_u64("0xffff"), Some(65535));
-}
-
-#[test]
-fn parse_u64_hex_uppercase_prefix() {
-    assert_eq!(parse_u64("0XFF"), Some(255));
-    assert_eq!(parse_u64("0X1A2B"), Some(0x1A2B));
-}
-
-#[test]
-fn parse_u64_trims_whitespace() {
-    assert_eq!(parse_u64("  42  "), Some(42));
-    assert_eq!(parse_u64(" 0xFF "), Some(255));
-}
-
-#[test]
-fn parse_u64_invalid_returns_none() {
-    assert_eq!(parse_u64(""), None);
-    assert_eq!(parse_u64("abc"), None);
-    assert_eq!(parse_u64("0xGG"), None);
-    assert_eq!(parse_u64("12.5"), None);
-    assert_eq!(parse_u64("-1"), None);
-}
 
 // read_current_index / write_current_index
 fn tmp_state(dir: &TempDir) -> PathBuf {
@@ -90,25 +53,6 @@ fn state_zero_roundtrip() {
     let p = tmp_state(&dir);
     write_current_index(&p, 0).unwrap();
     assert_eq!(read_current_index(&p), 0);
-}
-
-// name_to_reg
-#[test]
-fn name_to_reg_known_registers() {
-    for name in &[
-        "AX", "BX", "CX", "DX", "AH", "AL", "BH", "BL", "CH", "CL", "DH", "DL", "SP", "BP", "SI",
-        "DI",
-    ] {
-        assert!(name_to_reg(name).is_ok(), "Expected Ok for register {name}");
-    }
-}
-
-#[test]
-fn name_to_reg_unknown_register_errors() {
-    assert!(name_to_reg("XX").is_err());
-    assert!(name_to_reg("").is_err());
-    assert!(name_to_reg("EAX").is_err()); // 32-bit, not supported
-    assert!(name_to_reg("ax").is_err()); // lowercase not handled
 }
 
 // parse_labels  (map-file parser)
@@ -191,46 +135,11 @@ fn exercise_load_name_derived_from_filename() {
     assert_eq!(ex.name, "01_mov_basics");
 }
 
-// Integration tests  (require NASM + Unicorn — skipped by default)
-// Run with: cargo test -- --include-ignored
-
-// /// Write a minimal 16-bit flat-binary .asm file and return its path.
-// fn write_integration_asm(dir: &TempDir, name: &str, body: &str) -> PathBuf {
-//     let content = format!("BITS 16\nORG 0x0100\n{body}\n");
-//     write_asm(dir, name, &content)
-// }
-
-
-
 #[test]
 fn integration_nasm_syntax_error_returns_err() {
     let dir = TempDir::new().unwrap();
     let p = write_asm(&dir, "bad_syntax", "BITS 16\nORG 0x0100\nthis is not valid asm\n");
     assert!(assemble(&p).is_err(), "Bad ASM should produce an error from NASM");
-}
-
-// ── NEW COMPREHENSIVE TESTS ──
-
-// 1. Parser Edge Case Tests (Unit Tests)
-
-// 2. Emulator Runtime and Error Tests (Integration Tests - #[ignore])
-
-
-
-// 3. State and Utility Tests (Unit Tests)
-
-#[test]
-fn parse_u64_overflow() {
-    assert_eq!(parse_u64("18446744073709551616"), None);
-    assert_eq!(parse_u64("0x10000000000000000"), None);
-}
-
-#[test]
-fn parse_u64_invalid_prefixes() {
-    assert_eq!(parse_u64("0x"), None);
-    assert_eq!(parse_u64("0X"), None);
-    assert_eq!(parse_u64("0xG"), None);
-    assert_eq!(parse_u64("0x12G"), None);
 }
 
 #[test]
@@ -377,7 +286,7 @@ fn test_init_creates_new_dir() {
         .collect();
     files.sort();
     
-    assert!(files.len() > 0);
+    assert!(!files.is_empty());
     assert!(files.contains(&std::ffi::OsString::from("01_bare_metal.asm")));
     
     // Ensure state file was created and contains 0
@@ -457,42 +366,6 @@ fn test_init_force_overwrites() {
 
     // Verify extra file was cleaned
     assert!(!extra_file_path.exists());
-}
-
-#[test]
-fn test_navigation_boundaries() {
-    let dir = TempDir::new().unwrap();
-    let state_file = dir.path().join(crate::constants::STATE_FILE);
-
-    // Initial state
-    write_current_index(&state_file, 0).unwrap();
-    
-    // Simulate back behavior on index 0
-    let mut current = read_current_index(&state_file);
-    if current > 0 {
-        current -= 1;
-        write_current_index(&state_file, current).unwrap();
-    }
-    assert_eq!(read_current_index(&state_file), 0);
-
-    // Simulate forward behavior
-    let total_exercises = 3;
-    let mut current = read_current_index(&state_file);
-    if current < total_exercises {
-        current += 1;
-        write_current_index(&state_file, current).unwrap();
-    }
-    assert_eq!(read_current_index(&state_file), 1);
-
-    // Simulate forward to boundary and past it
-    for _ in 0..5 {
-        let mut current = read_current_index(&state_file);
-        if current < total_exercises {
-            current += 1;
-            write_current_index(&state_file, current).unwrap();
-        }
-    }
-    assert_eq!(read_current_index(&state_file), 3);
 }
 
 

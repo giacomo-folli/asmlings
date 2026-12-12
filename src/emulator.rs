@@ -14,29 +14,6 @@ use crate::{
     exercise::{AssertionResult, Exercise},
 };
 
-#[allow(dead_code)]
-pub fn name_to_reg(name: &str) -> anyhow::Result<RegisterX86> {
-    Ok(match name {
-        "AX" => RegisterX86::AX,
-        "BX" => RegisterX86::BX,
-        "CX" => RegisterX86::CX,
-        "DX" => RegisterX86::DX,
-        "AH" => RegisterX86::AH,
-        "AL" => RegisterX86::AL,
-        "BH" => RegisterX86::BH,
-        "BL" => RegisterX86::BL,
-        "CH" => RegisterX86::CH,
-        "CL" => RegisterX86::CL,
-        "DH" => RegisterX86::DH,
-        "DL" => RegisterX86::DL,
-        "SP" => RegisterX86::SP,
-        "BP" => RegisterX86::BP,
-        "SI" => RegisterX86::SI,
-        "DI" => RegisterX86::DI,
-        other => anyhow::bail!("Unknown register: {}", other),
-    })
-}
-
 pub fn run_exercise(ex: &Exercise) -> anyhow::Result<Vec<AssertionResult>> {
     let suite = crate::harness::get_test_suite(&ex.name)
         .ok_or_else(|| anyhow::anyhow!("No test suite found for exercise: {}", ex.name))?;

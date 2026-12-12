@@ -11,14 +11,15 @@ pub struct ProgrammaticSuite {
     pub cases:        Vec<ProgrammaticCase>,
 }
 
+pub type SetupFn =
+    fn(&mut Unicorn<'_, ()>, &HashMap<String, u64>) -> anyhow::Result<()>;
+pub type VerifyFn =
+    fn(&Unicorn<'_, ()>, &HashMap<String, u64>) -> anyhow::Result<Vec<AssertionResult>>;
+
 pub struct ProgrammaticCase {
     pub name:   &'static str,
-    pub setup:
-        fn(&mut Unicorn<'_, ()>, &std::collections::HashMap<String, u64>) -> anyhow::Result<()>,
-    pub verify: fn(
-        &Unicorn<'_, ()>,
-        &std::collections::HashMap<String, u64>,
-    ) -> anyhow::Result<Vec<AssertionResult>>,
+    pub setup:  SetupFn,
+    pub verify: VerifyFn,
 }
 
 pub fn set_reg(emu: &mut Unicorn<'_, ()>, reg: RegisterX86, val: u16) -> anyhow::Result<()> {

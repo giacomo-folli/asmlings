@@ -38,7 +38,7 @@ pub fn banner(w: usize, version: &str) {
 
     let left = format!("  {title}  ·  {sub}  ");
     let right = format!("  {ver_tag}  ");
-    let pad = inner.saturating_sub(left.len() + right.len());
+    let pad = inner.saturating_sub(left.chars().count() + right.chars().count());
 
     println!();
     println!("  {BOLD}┌{}┐{RESET}", "─".repeat(inner));
@@ -51,9 +51,10 @@ pub fn banner(w: usize, version: &str) {
 }
 
 pub fn progress_bar(current: usize, total: usize, w: usize) {
-    let label = format!("  {} / {}  ", current, total);
-    let bar_w = w.saturating_sub(2 + label.len());
-    let filled = if total == 0 { 0 } else { current * bar_w / total };
+    let clamped = current.min(total);
+    let label = format!("  {} / {}  ", clamped, total);
+    let bar_w = w.saturating_sub(2 + label.chars().count());
+    let filled = if total == 0 { 0 } else { clamped * bar_w / total };
     let empty = bar_w.saturating_sub(filled);
 
     println!(

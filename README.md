@@ -7,8 +7,8 @@
 A `rustlings`-inspired learning environment where you write assembly,
 run it instantly, and see if you understand what the CPU does.
 
-[![Crates.io](https://img.shields.io/crates/v/asmlings.svg)](...)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](...)
+[![Crates.io](https://img.shields.io/crates/v/asmlings.svg)](https://crates.io/crates/asmlings)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
 
@@ -117,7 +117,16 @@ Open the newly created `exercises/` folder in your favorite text editor. Asmling
 
 Every time you save, Asmlings will automatically re-assemble and verify your code, providing instant terminal feedback.
 
-*(Note: If you just want to run the current exercise once without watching for file changes, you can use `asmlings run`).*
+*(Note: If you just want to run the current exercise once without watching for file changes, you can use `asmlings run`. To inspect the assembled machine code and label addresses with `ndisasm` or `objdump`, run `asmlings debug`.)*
+
+### Watch Mode Controls
+
+While `asmlings start` is running, you can use these keys in the terminal:
+
+* `h` — Show a hint for the current exercise
+* `s` — Skip to the next exercise
+* `b` — Go back to the previous exercise
+* `q` — Quit watch mode
 
 ## How to use
 Each exercise in the `exercises/` directory is a self-contained `.asm` file demonstrating standard 8086 instructions (e.g., `mov`, `add`, `push`, `pop`, `lodsb`).

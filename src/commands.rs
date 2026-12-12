@@ -89,10 +89,10 @@ pub fn init_mode_in_path(dir: PathBuf, force: bool) -> anyhow::Result<()> {
     Ok(())
 }
 fn resolve_exercises() -> anyhow::Result<(PathBuf, Vec<PathBuf>, PathBuf)> {
-    let exercises_dir = [PathBuf::from(EXERCISES_FOLDER), PathBuf::from("exercises")]
-        .into_iter()
-        .find(|p| p.is_dir())
-        .ok_or_else(|| anyhow::anyhow!("Could not find exercises/ directory"))?;
+    let exercises_dir = PathBuf::from(EXERCISES_FOLDER);
+    if !exercises_dir.is_dir() {
+        anyhow::bail!("Could not find exercises/ directory");
+    }
 
     let state_path = exercises_dir.join(STATE_FILE);
 
@@ -137,6 +137,8 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
     rule("─", w);
     println!();
 
+    let mut displayed_progress = current;
+
     match run_exercise(&ex) {
         Err(e) => {
             println!("  {RED}✗  error:{RESET} {e}");
@@ -166,6 +168,7 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
                 println!("  {GREEN_BG} PASS {RESET}  {BOLD}All assertions passed.{RESET}");
                 if auto_advance {
                     write_current_index(&state_path, current + 1)?;
+                    displayed_progress = current + 1;
                 }
 
                 if current + 1 >= total {
@@ -194,7 +197,7 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
 
     println!();
     rule("─", w);
-    progress_bar(current, total, w);
+    progress_bar(displayed_progress, total, w);
     println!();
 
     Ok(())
@@ -269,7 +272,7 @@ fn read_single_char() -> Option<u8> {
         let mut buf = [0u8; 1];
         let bytes_read = libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, 1);
         if bytes_read == 1 {
-            buf.get(0).copied()
+            buf.first().copied()
         } else {
             None
         }
@@ -296,10 +299,10 @@ pub fn watch_mode() -> anyhow::Result<()> {
         let _ = tx_watcher.send(WatchEvent::File(res));
     })?;
 
-    let exercises_dir = [PathBuf::from(EXERCISES_FOLDER), PathBuf::from("exercises")]
-        .into_iter()
-        .find(|p| p.is_dir())
-        .ok_or_else(|| anyhow::anyhow!("Could not find exercises/ directory to watch"))?;
+    let exercises_dir = PathBuf::from(EXERCISES_FOLDER);
+    if !exercises_dir.is_dir() {
+        anyhow::bail!("Could not find exercises/ directory to watch");
+    }
 
     watcher.watch(&exercises_dir, RecursiveMode::Recursive)?;
 
@@ -327,10 +330,10 @@ pub fn watch_mode() -> anyhow::Result<()> {
                         Ok(_) => {
                             let input = line.trim().to_lowercase();
                             line.clear();
-                            if !input.is_empty() {
-                                if tx_stdin.send(WatchEvent::Input(input)).is_err() {
-                                    break;
-                                }
+                            if !input.is_empty()
+                                && tx_stdin.send(WatchEvent::Input(input)).is_err()
+                            {
+                                break;
                             }
                         }
                         Err(_) => break,
@@ -346,18 +349,18 @@ pub fn watch_mode() -> anyhow::Result<()> {
     loop {
         match rx.recv() {
             Ok(WatchEvent::File(Ok(event))) => {
-                if matches!(event.kind, EventKind::Modify(_)) {
-                    if last_run.elapsed() > Duration::from_millis(200) {
-                        crate::utils::clear_screen();
-                        if let Err(e) = run_workflow(true) {
-                            println!("  {RED}Fatal error running workflow:{RESET} {}", e);
-                        }
-                        println!(
-                            "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
-                        );
-                        last_run = Instant::now();
-                        hint_shown = false; // Reset hint state on file modification / exercise change
+                if matches!(event.kind, EventKind::Modify(_))
+                    && last_run.elapsed() > Duration::from_millis(200)
+                {
+                    crate::utils::clear_screen();
+                    if let Err(e) = run_workflow(true) {
+                        println!("  {RED}Fatal error running workflow:{RESET} {}", e);
                     }
+                    println!(
+                        "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
+                    );
+                    last_run = Instant::now();
+                    hint_shown = false; // Reset hint state on file modification / exercise change
                 }
             },
             Ok(WatchEvent::File(Err(e))) => println!("  {RED}Watch error:{RESET} {:?}", e),
