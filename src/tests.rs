@@ -440,12 +440,15 @@ fn missing_labels_in_string_exercises_do_not_panic() {
     let dir = TempDir::new().unwrap();
 
     // Missing out_buf in 36_redact_string should fail the assertion gracefully
-    let p36 = write_asm(&dir, "36_redact_string", "_start:\n    hlt\n");
+    let p36 = write_asm(
+        &dir,
+        "36_redact_string",
+        "_start:\n    hlt\nsection .data\ninput_str: db \"Hello world!\", 0\nindices: db 1, 4, 4, 9, 50\nnum_indices: dw 5\n",
+    );
     let ex36 = Exercise::load(p36).unwrap();
     let results = run_exercise(&ex36).expect("Missing verify label should not error or panic");
-    assert_eq!(results.len(), 1);
-    assert!(!results[0].passed);
-    assert!(results[0].actual_str.contains("out_buf"));
+    assert_eq!(results.len(), 2);
+    assert!(results.iter().all(|r| !r.passed && r.actual_str.contains("out_buf")));
 
     // Missing s1 in 37_splice_strings setup should return Err gracefully instead of panicking
     let p37 = write_asm(&dir, "37_splice_strings", "_start:\n    hlt\nsection .data\ns3: db 0\n");

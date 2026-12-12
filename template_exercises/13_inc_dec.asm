@@ -2,15 +2,14 @@
 ; INC adds 1 to a register. DEC subtracts 1.
 ; They are shorter encodings than "add ax, 1" or "sub ax, 1".
 ;
-; Start with AX = 0x000A.
-; Increment AX three times, then decrement it once.
-; AX should equal 0x000C.
+; AX is initialized during test setup (tested with multiple inputs).
+; Increment AX three times, then decrement it once (net +2).
+; Example: 0x000A -> 0x000C.
 
 global _start
 section .text
 _start:
-    mov ax, 0x000A
-    
+    ; AX is initialized during test setup.
     ; Write your code here:
-    
+
     hlt

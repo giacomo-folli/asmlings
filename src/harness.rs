@@ -66,6 +66,16 @@ pub fn write_mem_label(
         .map_err(|e| anyhow::anyhow!("Failed to write memory at '{}': {:?}", label_name, e))
 }
 
+pub fn write_words_label(
+    emu: &mut Unicorn<'_, ()>,
+    labels: &HashMap<String, u64>,
+    label_name: &str,
+    words: &[i16],
+) -> anyhow::Result<()> {
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    write_mem_label(emu, labels, label_name, &bytes)
+}
+
 pub fn check_reg(
     emu: &Unicorn<'_, ()>,
     name: &str,
@@ -81,7 +91,6 @@ pub fn check_reg(
     }
 }
 
-#[allow(dead_code)]
 pub fn check_flag(
     emu: &Unicorn<'_, ()>,
     name: &str,

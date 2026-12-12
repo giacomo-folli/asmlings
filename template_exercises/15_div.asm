@@ -2,15 +2,14 @@
 ; DIV divides the 32-bit value DX:AX by the given operand.
 ; After division: AX = quotient, DX = remainder.
 ;
-; Divide 0x0063 (99 decimal) by 0x000A (10 decimal).
-; AX (quotient) should be 0x0009 (9).
-; DX (remainder) should be 0x0009 (9).
-;
-; Hint: zero out DX before dividing (DX:AX is the dividend).
+; AX (dividend) and BX (divisor) are initialized during test setup,
+; and DX starts with leftover non-zero data!
+; Zero out DX first, then divide AX by BX so AX = quotient and DX = remainder.
 
 global _start
 section .text
 _start:
+    ; AX and BX are initialized during test setup (DX starts non-zero!).
     ; Write your code here:
-    
+
     hlt

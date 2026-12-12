@@ -1,14 +1,15 @@
 ; EXERCISE 14: Unsigned Multiply (MUL)
 ; MUL multiplies AX by the given operand.
 ; For a 16-bit operand:  DX:AX = AX * operand
-; (the 32-bit result is split across DX (high) and AX (low))
+; (the 32-bit result is split across DX (high word) and AX (low word)).
 ;
-; Set AX to 0x0005 and BX to 0x0006, then multiply AX by BX.
-; AX should equal 0x001E (30 decimal).  DX should be 0x0000.
+; AX and BX are initialized during test setup (including a 32-bit case where DX != 0).
+; Multiply AX by BX so DX:AX holds the full 32-bit product.
 
 global _start
 section .text
 _start:
+    ; AX and BX are initialized during test setup.
     ; Write your code here:
-    
+
     hlt

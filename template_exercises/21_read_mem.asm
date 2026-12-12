@@ -5,9 +5,6 @@
 ; A word (0xDEAD) is already stored in the data section below.
 ; Load it into AX.
 
-; DO NOT CHANGE THIS LINE
-org 0x0100
-
 global _start
 section .text
 _start:

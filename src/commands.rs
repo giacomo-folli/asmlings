@@ -289,20 +289,36 @@ fn render_watch_view(guard: &RawModeGuard, auto_advance: bool) {
     });
 }
 
-fn print_hint(guard: &RawModeGuard) -> bool {
-    let mut shown = false;
+fn print_hint(guard: &RawModeGuard, hint_level: usize) -> usize {
+    let mut next_level = hint_level;
     guard.with_cooked_output(|| {
         if let Ok(Some(ex)) = get_current_exercise() {
-            if let Some(hint) = crate::hints::get_hint(&ex.name) {
-                println!();
-                println!("  {YELLOW}💡 Hint for {BOLD}{}{RESET}{YELLOW}:{RESET}", ex.name);
-                println!("  {DIM}──────────────────────────────────────────{RESET}");
-                for line in hint.lines() {
-                    println!("  {YELLOW}{line}{RESET}");
+            if let Some(hints) = crate::hints::get_hints(&ex.name) {
+                let total = hints.len();
+                if hint_level < total {
+                    let hint = hints[hint_level];
+                    let shown_num = hint_level + 1;
+                    println!();
+                    println!(
+                        "  {YELLOW}💡 Hint {shown_num}/{total} for {BOLD}{}{RESET}{YELLOW}:{RESET}",
+                        ex.name
+                    );
+                    println!("  {DIM}──────────────────────────────────────────{RESET}");
+                    for line in hint.lines() {
+                        println!("  {YELLOW}{line}{RESET}");
+                    }
+                    println!("  {DIM}──────────────────────────────────────────{RESET}");
+                    if shown_num < total {
+                        println!("  {DIM}Press h again for a more detailed hint ({}/{total}).{RESET}", shown_num + 1);
+                    }
+                    println!();
+                    next_level = hint_level + 1;
+                } else {
+                    println!(
+                        "\n  {DIM}All {total} hints for {} have already been shown.{RESET}\n",
+                        ex.name
+                    );
                 }
-                println!("  {DIM}──────────────────────────────────────────{RESET}");
-                println!();
-                shown = true;
             } else {
                 println!("\n  {YELLOW}⚠  No hint available for {}{RESET}\n", ex.name);
             }
@@ -311,7 +327,7 @@ fn print_hint(guard: &RawModeGuard) -> bool {
         }
         println!("  {DIM}{WATCH_PROMPT}{RESET}");
     });
-    shown
+    next_level
 }
 
 pub fn watch_mode() -> anyhow::Result<()> {
@@ -331,7 +347,7 @@ pub fn watch_mode() -> anyhow::Result<()> {
 
     let names = ExerciseName::all_names();
     let mut pending_run: Option<Instant> = None;
-    let mut hint_shown = false;
+    let mut hint_level: usize = 0;
 
     loop {
         // Drain any queued filesystem events and coalesce bursts with a trailing debounce.
@@ -354,7 +370,7 @@ pub fn watch_mode() -> anyhow::Result<()> {
         {
             pending_run = None;
             render_watch_view(&guard, true);
-            hint_shown = false;
+            hint_level = 0;
         }
 
         if guard.active {
@@ -371,8 +387,8 @@ pub fn watch_mode() -> anyhow::Result<()> {
 
                 if let KeyCode::Char(c) = key.code {
                     match c.to_ascii_lowercase() {
-                        'h' if !hint_shown => {
-                            hint_shown = print_hint(&guard);
+                        'h' => {
+                            hint_level = print_hint(&guard, hint_level);
                         },
                         's' => {
                             if let Ok((_, paths, state_path)) = resolve_exercises() {
@@ -382,7 +398,7 @@ pub fn watch_mode() -> anyhow::Result<()> {
                                 {
                                     pending_run = None;
                                     render_watch_view(&guard, false);
-                                    hint_shown = false;
+                                    hint_level = 0;
                                 }
                             }
                         },
@@ -394,7 +410,7 @@ pub fn watch_mode() -> anyhow::Result<()> {
                                 {
                                     pending_run = None;
                                     render_watch_view(&guard, false);
-                                    hint_shown = false;
+                                    hint_level = 0;
                                 }
                             }
                         },

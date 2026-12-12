@@ -7,13 +7,13 @@
 ;   2. If negative: negate AX with NEG.
 ;   3. If non-negative: leave AX unchanged.
 ;
-; Two test cases are set up. The subroutine `abs_val` should handle both.
-; After the routine, AX must hold the positive value.
+; The test harness invokes `abs_val` directly with multiple signed inputs
+; (negative, positive, and zero). After returning, AX must hold |AX|.
 ;
-; Test case A: AX = 0xFFF6 (-10 signed) → result 0x000A
-; Test case B: AX = 0x0007 (+7  signed) → result 0x0007
-;
-; The harness tests case A.  Make sure your logic handles both conceptually.
+; Examples:
+;   AX = 0xFFF6 (-10 signed) → result 0x000A
+;   AX = 0x0007 (+7  signed) → result 0x0007
+;   AX = 0x0000 ( 0  signed) → result 0x0000
 
 global _start
 section .text

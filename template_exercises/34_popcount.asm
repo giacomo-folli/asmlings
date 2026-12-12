@@ -1,10 +1,9 @@
 ; EXERCISE 34: Count the Set Bits — Popcount (Third Long Program)
-; Count how many bits are 1 in a 16-bit value and store the count in BX.
+; Count how many bits are 1 in the 16-bit value in AX and store the count in BX.
 ; This operation is known as "population count" or "popcount".
 ;
-; Input value: 0xA5F3  (binary: 1010 0101 1111 0011)
-; Expected number of set bits: 10
-; BX should equal 0x000A.
+; AX is initialized during test setup (tested with multiple values, including
+; 0xA5F3 -> 10, 0x0000 -> 0, and 0xFFFF -> 16).
 ;
 ; Suggested algorithm (shift-and-test):
 ;   • Use CX = 16 as the loop counter (one iteration per bit).
@@ -19,13 +18,10 @@
 global _start
 section .text
 _start:
-    mov ax, 0xA5F3      ; value to count bits in
+    ; AX is initialized during test setup.
     xor bx, bx          ; BX = 0  (bit counter)
     mov cx, 16          ; 16 bits to process
 
-    ; Write your loop here.
-    ; Hint: "shr ax, 1" shifts bit 0 of AX into CF.
-    ;       "adc bx, 0" adds CF to BX without any extra branch.
-
+    ; Write your loop here:
 
     hlt

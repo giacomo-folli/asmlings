@@ -123,7 +123,7 @@ Every time you save, Asmlings will automatically re-assemble and verify your cod
 
 While `asmlings start` is running, you can use these keys in the terminal:
 
-* `h` — Show a hint for the current exercise
+* `h` — Show a progressive hint for the current exercise (press again for more detail)
 * `s` — Skip to the next exercise
 * `b` — Go back to the previous exercise
 * `q` — Quit watch mode

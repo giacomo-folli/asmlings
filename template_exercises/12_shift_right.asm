@@ -2,12 +2,14 @@
 ; SHR (Shift Right) shifts bits toward the LSB, filling with zeros on the left.
 ; Each right shift by 1 is equivalent to an unsigned division by 2.
 ;
-; Load BX with 0x0080, then shift it right by 3.
-; BX should equal 0x0010.
+; BX is initialized during test setup (tested with multiple inputs).
+; Shift BX right by 3 bits.
+; Example: 0x0080 -> 0x0010.
 
 global _start
 section .text
 _start:
+    ; BX is initialized during test setup.
     ; Write your code here:
-    
+
     hlt

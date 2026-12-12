@@ -5,8 +5,6 @@
 ; Task:
 ; Check if AX is zero. If AX is zero, jump to .is_zero to set BX to 0x0001.
 ; Otherwise, set BX to 0x0002.
-;
-; Start: AX is 0x0000.
 
 global _start
 section .text

@@ -2,12 +2,14 @@
 ; The AND instruction performs a bitwise AND.
 ; It is commonly used to MASK (isolate) specific bits.
 ;
-; Load 0xABCD into AX, then mask it to keep only the low byte.
-; AX should equal 0x00CD.
+; AX is initialized during test setup (tested with multiple inputs).
+; Mask AX to keep only its low byte (bits 0..7).
+; Example: 0xABCD -> 0x00CD.
 
 global _start
 section .text
 _start:
+    ; AX is initialized during test setup.
     ; Write your code here:
 
     hlt

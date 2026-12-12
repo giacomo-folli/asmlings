@@ -3,12 +3,13 @@
 ; PUSH decrements SP by 2 and writes a word to [SS:SP].
 ; POP  reads a word from [SS:SP] and increments SP by 2.
 ;
-; Push 0xCAFE onto the stack (via AX), then pop it into BX.
-; BX should equal 0xCAFE.
+; AX is initialized during test setup (tested with multiple inputs).
+; Push AX onto the stack, then pop it into BX.
 
 global _start
 section .text
 _start:
+    ; AX is initialized during test setup.
     ; Write your code here:
 
     hlt
