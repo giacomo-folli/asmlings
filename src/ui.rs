@@ -33,7 +33,7 @@ pub fn progress_bar(current: usize, total: usize, w: usize) {
     let clamped = current.min(total);
     let label = format!("  {} / {}  ", clamped, total);
     let bar_w = w.saturating_sub(2 + label.chars().count());
-    let filled = if total == 0 { 0 } else { clamped * bar_w / total };
+    let filled = (clamped * bar_w).checked_div(total).unwrap_or(0);
     let empty = bar_w.saturating_sub(filled);
 
     println!(
