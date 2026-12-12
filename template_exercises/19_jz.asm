@@ -14,7 +14,6 @@ _start:
     ; AX is initialized during test setup.
     
     ; Write your code here:
-    ; I AM NOT DONE
 
     mov bx, 0x0002
     jmp .done

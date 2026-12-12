@@ -9,7 +9,7 @@ ASMLings is a Rust CLI that gives an interactive, `rustlings`-style feedback loo
 - Build: `cargo build` (first build is slow — see Build environment)
 - Run a subcommand during dev: `cargo run -- <init|start|run|debug>`
 - Test: `cargo test`
-- Single test: `cargo test <name>` (unit tests live in `src/tests.rs`, gated by `#[cfg(test)]`)
+- Single test: `cargo test <name>` (unit tests live in `src/tests.rs` and full 37-exercise E2E tests live in `src/e2e_tests.rs`, gated by `#[cfg(test)]`)
 
 CLI subcommands (`src/main.rs`): `init [--force]` extracts exercises, `start` runs watch mode, `run` runs the current exercise once, `debug` dumps the assembled `.bin` + label addresses for `ndisasm`/`objdump`.
 
@@ -24,7 +24,7 @@ CLI subcommands (`src/main.rs`): `init [--force]` extracts exercises, `start` ru
 
 The verification pipeline, per exercise, is: **parse → assemble → emulate → assert**.
 
-- `src/exercise.rs` — `Exercise::load` parses an `.asm` file for the `; I AM NOT DONE` sentinel into `is_done`. An exercise only advances when programmatic assertions pass and the sentinel is removed.
+- `src/exercise.rs` — `Exercise::load` constructs an `Exercise` from an `.asm` file path (deriving its name from the file stem). An exercise advances automatically once all programmatic assertions pass.
 - `src/assembler.rs` — `assemble()` shells to NASM. It injects `org 0x0100` + a `[map symbols]` directive and comments out any user `section`/`segment`/`org` lines, then parses the generated `.map` to resolve label → address. All temp files (`.temp.asm`, `.bin`, `.map`) are cleaned up.
 - `src/emulator.rs` — `run_exercise` is the entry point. Sets up Unicorn (`Arch::X86`, `Mode::MODE_16`), maps 64KB (`constants.rs`: `MEM_BASE`/`MEM_SIZE`), loads code at `LOAD_ADDR` (0x0100), `SP=0xFFF0`, runs with a 10k-instruction cap. It executes the programmatic test suite (`run_programmatic_suite`) registered for the exercise name. It runs each test case with its own fresh emulator + `setup` callback. If the suite has a `target_label`, it calls that label as a subroutine (pushes a `0x0000` sentinel return address and stops when `ret` returns to it) — this lets exercises be tested as callable functions with varied inputs.
 - `src/harness.rs` — `ProgrammaticSuite` / `ProgrammaticCase` types and the `check_reg` / `check_mem` / `check_flag` assertion helpers. `get_test_suite(name)` bridges a string name to a registered suite.
@@ -38,6 +38,6 @@ The verification pipeline, per exercise, is: **parse → assemble → emulate �
 `template_exercises/` is the source of truth: it is embedded into the binary via `rust-embed` and extracted by `init`. The `exercises/` dir at the repo root is a generated local workspace and is **gitignored** — edit exercises in `template_exercises/`, not there.
 
 To add an exercise:
-1. Add `NN_name.asm` to `template_exercises/` with `; I AM NOT DONE`.
+1. Add `NN_name.asm` to `template_exercises/`.
 2. Register a programmatic suite in `src/exercise_tests.rs` (string name must match the file stem).
 3. Optionally add a hint in `src/hints.rs` keyed by the same name.

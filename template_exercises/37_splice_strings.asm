@@ -36,7 +36,6 @@ global _start
 section .text
 
 _start:
-    ; I AM NOT DONE
 
     hlt
 

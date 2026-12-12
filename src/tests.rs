@@ -203,7 +203,6 @@ fn exercise_load_name_derived_from_filename() {
 
 
 #[test]
-#[ignore]
 fn integration_nasm_syntax_error_returns_err() {
     let dir = TempDir::new().unwrap();
     let p = write_asm(&dir, "bad_syntax", "BITS 16\nORG 0x0100\nthis is not valid asm\n");
@@ -283,7 +282,6 @@ fn harness_get_test_suite_unknown_exercise() {
 }
 
 #[test]
-#[ignore]
 fn integration_programmatic_01_bare_metal_passes() {
     let dir = TempDir::new().unwrap();
     let src = "\
@@ -303,7 +301,6 @@ _start:
 }
 
 #[test]
-#[ignore]
 fn integration_programmatic_32_abs_val_fails_cheat() {
     let dir = TempDir::new().unwrap();
     // Cheat implementation: just load 10 into AX, ignoring the input
@@ -335,7 +332,6 @@ abs_val:
 }
 
 #[test]
-#[ignore]
 fn integration_programmatic_32_abs_val_passes_correct() {
     let dir = TempDir::new().unwrap();
     // Correct absolute value implementation using jump/neg
@@ -425,7 +421,7 @@ fn test_init_updates_existing_dir() {
     assert!(halves_path.exists());
     let halves_content = fs::read_to_string(&halves_path).unwrap();
     assert_ne!(halves_content, "modified content");
-    assert!(halves_content.contains("I AM NOT DONE") || halves_content.len() > 10);
+    assert!(halves_content.contains("EXERCISE 2"));
 }
 
 #[test]
@@ -457,7 +453,7 @@ fn test_init_force_overwrites() {
     // Verify modified file WAS overwritten back to template
     let content = fs::read_to_string(&bare_metal_path).unwrap();
     assert_ne!(content, "modified content");
-    assert!(content.contains("I AM NOT DONE"));
+    assert!(content.contains("EXERCISE 1"));
 
     // Verify extra file was cleaned
     assert!(!extra_file_path.exists());

@@ -35,7 +35,6 @@ _start:
     ; TODO: prepare parameters on the stack and call the function
     ; that fills vett3, then calculate the sum of negative numbers and put it in AX.
     
-    ; I AM NOT DONE
 
     hlt
 

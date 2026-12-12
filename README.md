@@ -122,10 +122,7 @@ Every time you save, Asmlings will automatically re-assemble and verify your cod
 ## How to use
 Each exercise in the `exercises/` directory is a self-contained `.asm` file demonstrating standard 8086 instructions (e.g., `mov`, `add`, `push`, `pop`, `lodsb`).
 
-To complete an exercise, you must do two things:
-
-1. **Satisfy the Assertions / Test Cases:** Exercises are verified against dynamic, programmatic test suites with multiple input/setup variations defined under the hood. The CLI will output the results for each assertion in the test cases.
-2. **Remove the Sentinel:** Every file contains an `; I AM NOT DONE` comment. Even if your code compiles and passes all assertions and test cases, Asmlings will not advance to the next exercise until you manually delete this line. This ensures you deliberately complete the exercise and understand the solution.
+To complete an exercise, **satisfy all assertions / test cases**. Exercises are verified against programmatic test suites under the hood; once all assertions pass, Asmlings automatically advances you to the next exercise.
 
 ## Who is this for?
 ASMLings is for:

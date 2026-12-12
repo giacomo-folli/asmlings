@@ -15,7 +15,6 @@ _start:
     xor bx, bx
     
     ; Write your code here:
-    ; I AM NOT DONE
 
     hlt
 

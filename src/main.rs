@@ -11,6 +11,8 @@ mod exercise_tests;
 mod hints;
 
 #[cfg(test)]
+mod e2e_tests;
+#[cfg(test)]
 mod tests;
 
 use clap::{Parser, Subcommand};

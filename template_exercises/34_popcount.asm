@@ -3,8 +3,8 @@
 ; This operation is known as "population count" or "popcount".
 ;
 ; Input value: 0xA5F3  (binary: 1010 0101 1111 0011)
-; Expected number of set bits: 9
-; BX should equal 0x0009.
+; Expected number of set bits: 10
+; BX should equal 0x000A.
 ;
 ; Suggested algorithm (shift-and-test):
 ;   • Use CX = 16 as the loop counter (one iteration per bit).
@@ -27,6 +27,5 @@ _start:
     ; Hint: "shr ax, 1" shifts bit 0 of AX into CF.
     ;       "adc bx, 0" adds CF to BX without any extra branch.
 
-    ; I AM NOT DONE    
 
     hlt

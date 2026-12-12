@@ -22,6 +22,5 @@ _start:
     mov bx, 0x0001
 
     ; Write your code here:
-    ; I AM NOT DONE
     
     hlt

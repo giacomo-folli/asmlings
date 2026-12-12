@@ -76,6 +76,10 @@ macro_rules! define_exercises {
                     $(Self::$variant => $string_name,)*
                 }
             }
+
+            pub fn all_names() -> &'static [&'static str] {
+                &[$($string_name),*]
+            }
         }
 
         pub struct ExerciseTests {
@@ -144,7 +148,21 @@ define_exercises! {
     Ex08Xor = "08_xor" => xor_08 {
         name: "08_xor",
         target_label: None,
-        cases: simple_reg!(CX = 0x0000, DX = 0x0000)
+        cases: vec![
+            ProgrammaticCase {
+                name: "Check CX & DX zeroed",
+                setup: |emu, _| {
+                    set_reg(emu, RegisterX86::CX, 0x1234)?;
+                    set_reg(emu, RegisterX86::DX, 0x5678)
+                },
+                verify: |emu, _| {
+                    Ok(vec![
+                        check_reg(emu, "CX", RegisterX86::CX, 0x0000),
+                        check_reg(emu, "DX", RegisterX86::DX, 0x0000),
+                    ])
+                }
+            }
+        ]
     },
     Ex09ShiftLeft = "09_shift_left" => shift_left_09 {
         name: "09_shift_left",
@@ -278,7 +296,30 @@ define_exercises! {
     Ex28BitCheck = "28_bit_check" => bit_check_28 {
         name: "28_bit_check",
         target_label: None,
-        cases: simple_reg!(BX, 0x0001)
+        cases: vec![
+            ProgrammaticCase {
+                name: "Bit 0 set (AX = 0x0005)",
+                setup: |emu, _| {
+                    set_reg(emu, RegisterX86::AX, 0x0005)
+                },
+                verify: |emu, _| {
+                    Ok(vec![
+                        check_reg(emu, "BX", RegisterX86::BX, 0x0001),
+                    ])
+                }
+            },
+            ProgrammaticCase {
+                name: "Bit 0 clear (AX = 0x0004)",
+                setup: |emu, _| {
+                    set_reg(emu, RegisterX86::AX, 0x0004)
+                },
+                verify: |emu, _| {
+                    Ok(vec![
+                        check_reg(emu, "BX", RegisterX86::BX, 0x0000),
+                    ])
+                }
+            },
+        ]
     },
     Ex29PushaPopa = "29_pusha_popa" => pusha_popa_29 {
         name: "29_pusha_popa",
@@ -288,7 +329,30 @@ define_exercises! {
     Ex30SignComp = "30_sign_comp" => sign_comp_30 {
         name: "30_sign_comp",
         target_label: None,
-        cases: simple_reg!(BX, 0xFFFF)
+        cases: vec![
+            ProgrammaticCase {
+                name: "Negative (AX = -2)",
+                setup: |emu, _| {
+                    set_reg(emu, RegisterX86::AX, 0xFFFE)
+                },
+                verify: |emu, _| {
+                    Ok(vec![
+                        check_reg(emu, "BX", RegisterX86::BX, 0xFFFF),
+                    ])
+                }
+            },
+            ProgrammaticCase {
+                name: "Positive (AX = +5)",
+                setup: |emu, _| {
+                    set_reg(emu, RegisterX86::AX, 0x0005)
+                },
+                verify: |emu, _| {
+                    Ok(vec![
+                        check_reg(emu, "BX", RegisterX86::BX, 0x0001),
+                    ])
+                }
+            },
+        ]
     },
     Ex31Rol = "31_rol" => rol_31 {
         name: "31_rol",
@@ -353,7 +417,7 @@ define_exercises! {
     Ex34Popcount = "34_popcount" => popcount_34 {
         name: "34_popcount",
         target_label: None,
-        cases: simple_reg!(BX, 0x0009)
+        cases: simple_reg!(BX, 0x000A)
     },
     Ex35MergeVectors = "35_merge_vectors" => merge_vectors_35 {
         name: "35_merge_vectors",

@@ -1,3 +1,8 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use unicorn_engine::{
     RegisterX86, Unicorn,
     unicorn_const::{Arch, Mode, Prot, uc_error},
@@ -97,9 +102,23 @@ pub fn run_programmatic_suite(
             end_addr = LOAD_ADDR + code.len() as u64;
         }
 
+        // Count executed instructions to distinguish hitting the instruction cap
+        // (likely an infinite loop) from stopping cleanly on `hlt` before trailing
+        // data, subroutines, or alternate branches.
+        let insn_count = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&insn_count);
+        let hook = emu
+            .add_code_hook(MEM_BASE, MEM_BASE + MEM_SIZE - 1, move |_emu, _addr, _size| {
+                counter.fetch_add(1, Ordering::Relaxed);
+            })
+            .map_err(|e| anyhow::anyhow!("Failed to install instruction hook: {:?}", e))?;
+
         // Execute the sandbox
         let max_insns: usize = 10_000;
-        if let Err(e) = emu.emu_start(start_addr, end_addr, 0, max_insns) {
+        let emu_res = emu.emu_start(start_addr, end_addr, 0, max_insns);
+        let _ = emu.remove_hook(hook);
+
+        if let Err(e) = emu_res {
             let detail = match e {
                 uc_error::INSN_INVALID => "Invalid instruction encountered. Check that your \
                                            opcodes and operands are valid for 16-bit real mode."
@@ -110,30 +129,36 @@ pub fn run_programmatic_suite(
                          read, write, or jump outside the allocated memory region.",
                         e
                     )
-                    .to_string()
                 },
                 uc_error::READ_PROT | uc_error::WRITE_PROT | uc_error::FETCH_PROT => format!(
                     "Memory protection violation ({:?}). Your code tried to access memory without \
                      the right permissions.",
                     e
-                )
-                .to_string(),
+                ),
                 _ => format!("Emulation error: {:?}", e),
             };
             anyhow::bail!("Test case '{}': {}", case.name, detail);
         }
 
-        // Detect hitting the instruction cap (likely infinite loop)
-        let ip = emu.reg_read(RegisterX86::IP)? as u64;
-        if ip != end_addr {
+        // Detect hitting the instruction cap (likely infinite loop) or failing to return
+        let ip = emu.reg_read(RegisterX86::IP)?;
+        let executed = insn_count.load(Ordering::Relaxed);
+        if executed >= max_insns && ip != end_addr {
             anyhow::bail!(
-                "Test case '{}': Execution did not reach the expected end address (IP={:#06X}, \
-                 expected {:#06X}). Your code likely contains an infinite loop — it ran for {} \
-                 instructions without finishing.",
+                "Test case '{}': Execution hit the {} instruction limit (IP={:#06X}). Your code \
+                 likely contains an infinite loop.",
+                case.name,
+                max_insns,
+                ip
+            );
+        }
+        if suite.target_label.is_some() && ip != end_addr {
+            anyhow::bail!(
+                "Test case '{}': Subroutine did not return to caller (IP={:#06X}, expected \
+                 {:#06X}). Make sure your subroutine ends with `ret` and keeps the stack balanced.",
                 case.name,
                 ip,
-                end_addr,
-                max_insns
+                end_addr
             );
         }
 

@@ -49,7 +49,6 @@ _start:
     ; TODO: prepare parameters on the stack and call the function
     ; that processes input_str and produces out_buf.
     
-    ; I AM NOT DONE
 
     hlt
 
