@@ -25,13 +25,13 @@ CLI subcommands (`src/main.rs`): `init [--force]` extracts exercises, `start` ru
 The verification pipeline, per exercise, is: **parse → assemble → emulate → assert**.
 
 - `src/exercise.rs` — `Exercise::load` constructs an `Exercise` from an `.asm` file path (deriving its name from the file stem). An exercise advances automatically once all programmatic assertions pass.
-- `src/assembler.rs` — `assemble()` shells to NASM. It injects `org 0x0100` + a `[map symbols]` directive and comments out any user `section`/`segment`/`org` lines, then parses the generated `.map` to resolve label → address. All temp files (`.temp.asm`, `.bin`, `.map`) are cleaned up.
+- `src/assembler.rs` — `assemble()` shells to NASM inside an isolated `tempfile::TempDir`. It injects `org 0x0100` + a `[map symbols symbols.map]` directive and comments out any user `section`/`segment`/`org` lines, then parses the generated `.map` to resolve label → address.
 - `src/emulator.rs` — `run_exercise` is the entry point. Sets up Unicorn (`Arch::X86`, `Mode::MODE_16`), maps 64KB (`constants.rs`: `MEM_BASE`/`MEM_SIZE`), loads code at `LOAD_ADDR` (0x0100), `SP=0xFFF0`, runs with a 10k-instruction cap. It executes the programmatic test suite (`run_programmatic_suite`) registered for the exercise name. It runs each test case with its own fresh emulator + `setup` callback. If the suite has a `target_label`, it calls that label as a subroutine (pushes a `0x0000` sentinel return address and stops when `ret` returns to it) — this lets exercises be tested as callable functions with varied inputs.
 - `src/harness.rs` — `ProgrammaticSuite` / `ProgrammaticCase` types and the `check_reg` / `check_mem` / `check_flag` assertion helpers. `get_test_suite(name)` bridges a string name to a registered suite.
 - `src/exercise_tests.rs` — where advanced/multi-case exercise tests are registered, via the `define_exercises!` macro. Each entry declares an `ExerciseName` enum variant, its string name (must equal the `.asm` file stem), an optional `target_label`, and its `cases`.
 - `src/hints.rs` — `get_hint(name)` returns the hint shown when the user presses `h` in watch mode.
-- `src/state.rs` — reads/writes the current exercise index to `.asmlings_state` inside the exercises dir.
-- `src/commands.rs` — `init`, `run_workflow` (single pass: load current exercise, run, print, advance on pass), and `watch_mode` (notify file watcher + a raw-mode stdin thread for the `h` hint key, 200ms debounce).
+- `src/state.rs` — reads/writes the current exercise name (or `__complete__`, with legacy numeric index fallback) to `.asmlings_state` inside the exercises dir.
+- `src/commands.rs` — `init`, `run_workflow` (single pass: load current exercise, run, print, advance on pass), and `watch_mode` (`notify` file watcher for `.asm` creates/modifies with 150ms trailing debounce + `crossterm` raw-mode event loop for `h`/`s`/`b`/`q`/`Ctrl+C`).
 
 ## Exercises
 

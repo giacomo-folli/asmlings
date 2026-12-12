@@ -1,10 +1,14 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::mpsc::channel,
     time::{Duration, Instant},
 };
 
+use crossterm::{
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    terminal::{disable_raw_mode, enable_raw_mode},
+};
 use notify::{EventKind, RecursiveMode, Watcher};
 use rust_embed::RustEmbed;
 
@@ -12,13 +16,29 @@ use crate::{
     constants::*,
     emulator::run_exercise,
     exercise::Exercise,
+    exercise_tests::ExerciseName,
     state::{read_current_index, write_current_index},
     ui::{banner, progress_bar, rule, term_width},
 };
 
+const DEBOUNCE_WINDOW: Duration = Duration::from_millis(150);
+const POLL_INTERVAL: Duration = Duration::from_millis(50);
+const WATCH_PROMPT: &str =
+    "Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back)";
+
 #[derive(RustEmbed)]
 #[folder = "template_exercises/"]
 struct TemplateExercises;
+
+fn extract_template(file_path: &str, out_path: &Path) -> anyhow::Result<()> {
+    if let Some(parent) = out_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = TemplateExercises::get(file_path)
+        .ok_or_else(|| anyhow::anyhow!("Embedded template '{file_path}' not found"))?;
+    fs::write(out_path, file.data)?;
+    Ok(())
+}
 
 pub fn init_mode(force: bool) -> anyhow::Result<()> {
     init_mode_in_path(PathBuf::from(EXERCISES_FOLDER), force)
@@ -26,30 +46,33 @@ pub fn init_mode(force: bool) -> anyhow::Result<()> {
 
 pub fn init_mode_in_path(dir: PathBuf, force: bool) -> anyhow::Result<()> {
     let dir_exists = dir.exists();
+    let names = ExerciseName::all_names();
 
     if dir_exists && !force {
         let mut count = 0;
         for file_path in TemplateExercises::iter() {
             let out_path = dir.join(file_path.as_ref());
             if !out_path.exists() {
-                if let Some(parent) = out_path.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                let file = TemplateExercises::get(&file_path).expect("Failed to read embedded file");
-                fs::write(&out_path, file.data)?;
+                extract_template(&file_path, &out_path)?;
                 count += 1;
             }
         }
 
         let state_path = dir.join(STATE_FILE);
         if !state_path.exists() {
-            write_current_index(&state_path, 0)?;
+            write_current_index(&state_path, 0, names)?;
         }
 
         if count > 0 {
-            println!("  {GREEN}✓{RESET} {BOLD}Added {count} new exercise(s) to '{}'!{RESET}", dir.display());
+            println!(
+                "  {GREEN}✓{RESET} {BOLD}Added {count} new exercise(s) to '{}'!{RESET}",
+                dir.display()
+            );
         } else {
-            println!("  {YELLOW}⚠  Directory '{}' already exists and all exercises are present.{RESET}", dir.display());
+            println!(
+                "  {YELLOW}⚠  Directory '{}' already exists and all exercises are present.{RESET}",
+                dir.display()
+            );
             println!("  {DIM}No new exercises were added.{RESET}");
         }
         return Ok(());
@@ -62,18 +85,12 @@ pub fn init_mode_in_path(dir: PathBuf, force: bool) -> anyhow::Result<()> {
     if !dir.exists() {
         fs::create_dir_all(&dir)?;
     }
-    write_current_index(&dir.join(STATE_FILE), 0)?;
+    write_current_index(&dir.join(STATE_FILE), 0, names)?;
 
     let mut count = 0;
     for file_path in TemplateExercises::iter() {
-        let file = TemplateExercises::get(&file_path).expect("Failed to read embedded file");
         let out_path = dir.join(file_path.as_ref());
-
-        if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        fs::write(&out_path, file.data)?;
+        extract_template(&file_path, &out_path)?;
         count += 1;
     }
 
@@ -88,6 +105,7 @@ pub fn init_mode_in_path(dir: PathBuf, force: bool) -> anyhow::Result<()> {
 
     Ok(())
 }
+
 fn resolve_exercises() -> anyhow::Result<(PathBuf, Vec<PathBuf>, PathBuf)> {
     let exercises_dir = PathBuf::from(EXERCISES_FOLDER);
     if !exercises_dir.is_dir() {
@@ -95,19 +113,17 @@ fn resolve_exercises() -> anyhow::Result<(PathBuf, Vec<PathBuf>, PathBuf)> {
     }
 
     let state_path = exercises_dir.join(STATE_FILE);
-
-    let mut paths: Vec<PathBuf> = fs::read_dir(&exercises_dir)?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("asm"))
+    let paths = ExerciseName::all_names()
+        .iter()
+        .map(|name| exercises_dir.join(format!("{name}.asm")))
         .collect();
-    paths.sort();
 
     Ok((exercises_dir, paths, state_path))
 }
 
 pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
     let w = term_width();
+    let names = ExerciseName::all_names();
 
     let (exercises_dir, paths, state_path) = resolve_exercises()?;
 
@@ -117,7 +133,7 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
     }
 
     let total = paths.len();
-    let current = read_current_index(&state_path);
+    let current = read_current_index(&state_path, names);
 
     banner(w, env!("CARGO_PKG_VERSION"));
 
@@ -167,7 +183,7 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
             if all_passed {
                 println!("  {GREEN_BG} PASS {RESET}  {BOLD}All assertions passed.{RESET}");
                 if auto_advance {
-                    write_current_index(&state_path, current + 1)?;
+                    write_current_index(&state_path, current + 1, names)?;
                     displayed_progress = current + 1;
                 }
 
@@ -203,19 +219,15 @@ pub fn run_workflow(auto_advance: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-enum WatchEvent {
-    File(Result<notify::Event, notify::Error>),
-    Input(String),
-}
-
 fn get_current_exercise() -> anyhow::Result<Option<Exercise>> {
     let (_, paths, state_path) = resolve_exercises()?;
+    let names = ExerciseName::all_names();
 
     if paths.is_empty() {
         return Ok(None);
     }
 
-    let current = read_current_index(&state_path);
+    let current = read_current_index(&state_path, names);
     if current >= paths.len() {
         return Ok(None);
     }
@@ -224,224 +236,202 @@ fn get_current_exercise() -> anyhow::Result<Option<Exercise>> {
     Ok(Some(ex))
 }
 
-#[cfg(unix)]
-struct RawModeGuard {
-    fd: libc::c_int,
-    original_termios: libc::termios,
+/// Returns true when a filesystem notification corresponds to creating or modifying an `.asm` file.
+///
+/// Includes `Create` events so atomic save-by-rename editors (Vim, Neovim, Emacs, VS Code)
+/// reliably trigger a re-run, while ignoring non-`.asm` files like `.asmlings_state` or `.swp`.
+pub(crate) fn is_relevant_asm_event(event: &notify::Event) -> bool {
+    let relevant_kind = matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_));
+    relevant_kind
+        && event
+            .paths
+            .iter()
+            .any(|p| p.extension().and_then(|e| e.to_str()) == Some("asm"))
 }
 
-#[cfg(unix)]
+struct RawModeGuard {
+    active: bool,
+}
+
 impl RawModeGuard {
-    fn enable() -> Option<Self> {
-        use std::os::unix::io::AsRawFd;
-        let fd = std::io::stdin().as_raw_fd();
-        unsafe {
-            let mut termios: libc::termios = std::mem::zeroed();
-            if libc::tcgetattr(fd, &mut termios) != 0 {
-                return None;
-            }
-            let original_termios = termios;
+    fn enable() -> Self {
+        Self { active: enable_raw_mode().is_ok() }
+    }
 
-            termios.c_lflag &= !(libc::ICANON | libc::ECHO);
-            termios.c_cc[libc::VMIN] = 1;
-            termios.c_cc[libc::VTIME] = 0;
-
-            if libc::tcsetattr(fd, libc::TCSADRAIN, &termios) != 0 {
-                return None;
-            }
-
-            Some(RawModeGuard { fd, original_termios })
+    /// Temporarily restores normal terminal output processing while printing so `\n`
+    /// renders cleanly without raw-mode staircase artifacts.
+    fn with_cooked_output<F: FnOnce()>(&self, f: F) {
+        if self.active {
+            let _ = disable_raw_mode();
+        }
+        f();
+        if self.active {
+            let _ = enable_raw_mode();
         }
     }
 }
 
-#[cfg(unix)]
 impl Drop for RawModeGuard {
     fn drop(&mut self) {
-        unsafe {
-            let _ = libc::tcsetattr(self.fd, libc::TCSADRAIN, &self.original_termios);
+        if self.active {
+            let _ = disable_raw_mode();
         }
     }
 }
 
-#[cfg(unix)]
-fn read_single_char() -> Option<u8> {
-    use std::os::unix::io::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    unsafe {
-        let mut buf = [0u8; 1];
-        let bytes_read = libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, 1);
-        if bytes_read == 1 {
-            buf.first().copied()
+fn render_watch_view(guard: &RawModeGuard, auto_advance: bool) {
+    guard.with_cooked_output(|| {
+        crate::utils::clear_screen();
+        if let Err(e) = run_workflow(auto_advance) {
+            println!("  {RED}Fatal error running workflow:{RESET} {e}");
+        }
+        println!("  {DIM}{WATCH_PROMPT}{RESET}");
+    });
+}
+
+fn print_hint(guard: &RawModeGuard) -> bool {
+    let mut shown = false;
+    guard.with_cooked_output(|| {
+        if let Ok(Some(ex)) = get_current_exercise() {
+            if let Some(hint) = crate::hints::get_hint(&ex.name) {
+                println!();
+                println!("  {YELLOW}💡 Hint for {BOLD}{}{RESET}{YELLOW}:{RESET}", ex.name);
+                println!("  {DIM}──────────────────────────────────────────{RESET}");
+                for line in hint.lines() {
+                    println!("  {YELLOW}{line}{RESET}");
+                }
+                println!("  {DIM}──────────────────────────────────────────{RESET}");
+                println!();
+                shown = true;
+            } else {
+                println!("\n  {YELLOW}⚠  No hint available for {}{RESET}\n", ex.name);
+            }
         } else {
-            None
+            println!("\n  {YELLOW}⚠  Could not load current exercise to show hint.{RESET}\n");
         }
-    }
-}
-
-#[cfg(not(unix))]
-fn read_single_char() -> Option<u8> {
-    None
+        println!("  {DIM}{WATCH_PROMPT}{RESET}");
+    });
+    shown
 }
 
 pub fn watch_mode() -> anyhow::Result<()> {
-    #[cfg(unix)]
-    let _guard = RawModeGuard::enable();
-
-    crate::utils::clear_screen();
-    let _ = run_workflow(true);
-
-    let (tx, rx) = channel();
-
-    // Spawn file watcher
-    let tx_watcher = tx.clone();
-    let mut watcher = notify::recommended_watcher(move |res| {
-        let _ = tx_watcher.send(WatchEvent::File(res));
-    })?;
-
     let exercises_dir = PathBuf::from(EXERCISES_FOLDER);
     if !exercises_dir.is_dir() {
         anyhow::bail!("Could not find exercises/ directory to watch");
     }
 
+    let (tx, rx) = channel();
+    let mut watcher = notify::recommended_watcher(move |res| {
+        let _ = tx.send(res);
+    })?;
     watcher.watch(&exercises_dir, RecursiveMode::Recursive)?;
 
-    println!(
-        "  {DIM}Watching for file changes in {}... (Press q to quit, h for hint, s to skip, b to go back){RESET}",
-        exercises_dir.display()
-    );
+    let guard = RawModeGuard::enable();
+    render_watch_view(&guard, true);
 
-    // Spawn stdin reader thread
-    let tx_stdin = tx.clone();
-    std::thread::spawn(move || {
-        loop {
-            if let Some(ch) = read_single_char() {
-                let input_char = (ch as char).to_lowercase().to_string();
-                if tx_stdin.send(WatchEvent::Input(input_char)).is_err() {
-                    break;
-                }
-            } else {
-                // Fallback to normal read_line if raw mode is not supported or fails
-                let stdin = std::io::stdin();
-                let mut line = String::new();
-                loop {
-                    match stdin.read_line(&mut line) {
-                        Ok(0) => break, // EOF reached
-                        Ok(_) => {
-                            let input = line.trim().to_lowercase();
-                            line.clear();
-                            if !input.is_empty()
-                                && tx_stdin.send(WatchEvent::Input(input)).is_err()
-                            {
-                                break;
-                            }
-                        }
-                        Err(_) => break,
-                    }
-                }
-                break;
-            }
-        }
-    });
-    let mut last_run = Instant::now();
+    let names = ExerciseName::all_names();
+    let mut pending_run: Option<Instant> = None;
     let mut hint_shown = false;
 
     loop {
-        match rx.recv() {
-            Ok(WatchEvent::File(Ok(event))) => {
-                if matches!(event.kind, EventKind::Modify(_))
-                    && last_run.elapsed() > Duration::from_millis(200)
-                {
-                    crate::utils::clear_screen();
-                    if let Err(e) = run_workflow(true) {
-                        println!("  {RED}Fatal error running workflow:{RESET} {}", e);
-                    }
-                    println!(
-                        "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
-                    );
-                    last_run = Instant::now();
-                    hint_shown = false; // Reset hint state on file modification / exercise change
-                }
-            },
-            Ok(WatchEvent::File(Err(e))) => println!("  {RED}Watch error:{RESET} {:?}", e),
-            Ok(WatchEvent::Input(input)) => {
-                if input == "h" || input == "hint" {
-                    if !hint_shown {
-                        if let Ok(Some(ex)) = get_current_exercise() {
-                            if let Some(hint) = crate::hints::get_hint(&ex.name) {
-                                println!();
-                                println!("  {YELLOW}💡 Hint for {BOLD}{}{RESET}{YELLOW}:{RESET}", ex.name);
-                                println!("  {DIM}──────────────────────────────────────────{RESET}");
-                                for line in hint.lines() {
-                                    println!("  {YELLOW}{line}{RESET}");
-                                }
-                                println!("  {DIM}──────────────────────────────────────────{RESET}");
-                                println!();
-                                hint_shown = true;
-                            } else {
-                                println!("\n  {YELLOW}⚠  No hint available for {}{RESET}\n", ex.name);
-                            }
-                        } else {
-                            println!("\n  {YELLOW}⚠  Could not load current exercise to show hint.{RESET}\n");
-                        }
-                        println!(
-                            "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
-                        );
-                    }
-                } else if input == "s" || input == "skip" {
-                    if let Ok((_, paths, state_path)) = resolve_exercises() {
-                        let current = read_current_index(&state_path);
-                        if current < paths.len() {
-                            let next_index = current + 1;
-                            if let Ok(()) = write_current_index(&state_path, next_index) {
-                                crate::utils::clear_screen();
-                                if let Err(e) = run_workflow(false) {
-                                    println!("  {RED}Fatal error running workflow:{RESET} {}", e);
-                                }
-                                println!(
-                                    "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
-                                );
-                                last_run = Instant::now();
-                                hint_shown = false;
-                            }
-                        }
-                    }
-                } else if input == "b" || input == "back" {
-                    if let Ok((_, _, state_path)) = resolve_exercises() {
-                        let current = read_current_index(&state_path);
-                        if current > 0 {
-                            let prev_index = current - 1;
-                            if let Ok(()) = write_current_index(&state_path, prev_index) {
-                                crate::utils::clear_screen();
-                                if let Err(e) = run_workflow(false) {
-                                    println!("  {RED}Fatal error running workflow:{RESET} {}", e);
-                                }
-                                println!(
-                                    "  {DIM}Watching for file changes... (Press q to quit, h for hint, s to skip, b to go back){RESET}"
-                                );
-                                last_run = Instant::now();
-                                hint_shown = false;
-                            }
-                        }
-                    }
-                } else if input == "q" || input == "quit" {
-                    println!("  {DIM}Bye!{RESET}");
+        // Drain any queued filesystem events and coalesce bursts with a trailing debounce.
+        while let Ok(res) = rx.try_recv() {
+            match res {
+                Ok(event) if is_relevant_asm_event(&event) => {
+                    pending_run = Some(Instant::now() + DEBOUNCE_WINDOW);
+                },
+                Ok(_) => {},
+                Err(e) => {
+                    guard.with_cooked_output(|| {
+                        println!("  {RED}Watch error:{RESET} {:?}", e);
+                    });
+                },
+            }
+        }
+
+        if let Some(deadline) = pending_run
+            && Instant::now() >= deadline
+        {
+            pending_run = None;
+            render_watch_view(&guard, true);
+            hint_shown = false;
+        }
+
+        if guard.active {
+            if event::poll(POLL_INTERVAL)?
+                && let Event::Key(key) = event::read()?
+                && key.kind == KeyEventKind::Press
+            {
+                let is_ctrl_c =
+                    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
+                if is_ctrl_c {
+                    guard.with_cooked_output(|| println!("  {DIM}Bye!{RESET}"));
                     return Ok(());
                 }
-            },
-            Err(e) => anyhow::bail!("Channel receive error: {:?}", e),
+
+                if let KeyCode::Char(c) = key.code {
+                    match c.to_ascii_lowercase() {
+                        'h' if !hint_shown => {
+                            hint_shown = print_hint(&guard);
+                        },
+                        's' => {
+                            if let Ok((_, paths, state_path)) = resolve_exercises() {
+                                let current = read_current_index(&state_path, names);
+                                if current < paths.len()
+                                    && write_current_index(&state_path, current + 1, names).is_ok()
+                                {
+                                    pending_run = None;
+                                    render_watch_view(&guard, false);
+                                    hint_shown = false;
+                                }
+                            }
+                        },
+                        'b' => {
+                            if let Ok((_, _, state_path)) = resolve_exercises() {
+                                let current = read_current_index(&state_path, names);
+                                if current > 0
+                                    && write_current_index(&state_path, current - 1, names).is_ok()
+                                {
+                                    pending_run = None;
+                                    render_watch_view(&guard, false);
+                                    hint_shown = false;
+                                }
+                            }
+                        },
+                        'q' => {
+                            guard.with_cooked_output(|| println!("  {DIM}Bye!{RESET}"));
+                            return Ok(());
+                        },
+                        _ => {},
+                    }
+                }
+            }
+        } else {
+            // Non-interactive stdin fallback: wait for file events or debounce deadline.
+            let wait = pending_run
+                .map(|d| d.saturating_duration_since(Instant::now()))
+                .unwrap_or(POLL_INTERVAL);
+            match rx.recv_timeout(wait) {
+                Ok(Ok(event)) if is_relevant_asm_event(&event) => {
+                    pending_run = Some(Instant::now() + DEBOUNCE_WINDOW);
+                },
+                Ok(Err(e)) => println!("  {RED}Watch error:{RESET} {:?}", e),
+                Ok(Ok(_)) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {},
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+            }
         }
     }
 }
 
 pub fn debug_exercise() -> anyhow::Result<()> {
     let (exercises_dir, paths, state_path) = resolve_exercises()?;
+    let names = ExerciseName::all_names();
 
     if paths.is_empty() {
         anyhow::bail!("No .asm exercises found in {}", exercises_dir.display());
     }
 
-    let current = read_current_index(&state_path);
+    let current = read_current_index(&state_path, names);
     let total = paths.len();
 
     if current >= total {

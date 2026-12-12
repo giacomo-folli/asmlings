@@ -10,17 +10,18 @@ pub struct AssembleOutput {
 pub fn assemble(asm_path: &Path) -> anyhow::Result<AssembleOutput> {
     let src = fs::read_to_string(asm_path)?;
 
-    let map_path = asm_path.with_extension("map");
-    let temp_asm_path = asm_path.with_extension("temp.asm");
-    let out_path = asm_path.with_extension("bin");
+    // Assemble in an isolated temporary directory so temp files never trigger
+    // file-watcher events in `exercises/` and relative filenames avoid path
+    // quoting or non-UTF-8 issues with NASM's `[map symbols ...]` directive.
+    let temp_dir = tempfile::Builder::new().prefix("asmlings-").tempdir()?;
+    let temp_asm_path = temp_dir.path().join("input.asm");
+    let out_path = temp_dir.path().join("output.bin");
+    let map_path = temp_dir.path().join("symbols.map");
 
-    let mut modified_src = format!("[map symbols {}]\norg 0x0100\n", map_path.to_str().unwrap());
+    let mut modified_src = String::from("[map symbols symbols.map]\norg 0x0100\n");
     for line in src.lines() {
-        let trimmed = line.trim().to_lowercase();
-        if trimmed.starts_with("section ")
-            || trimmed.starts_with("segment ")
-            || trimmed.starts_with("org ")
-        {
+        let first_token = line.split_whitespace().next().map(str::to_ascii_lowercase);
+        if matches!(first_token.as_deref(), Some("section" | "segment" | "org")) {
             modified_src.push_str("; ");
             modified_src.push_str(line);
         } else {
@@ -32,16 +33,9 @@ pub fn assemble(asm_path: &Path) -> anyhow::Result<AssembleOutput> {
     fs::write(&temp_asm_path, modified_src)?;
 
     let output_res = Command::new("nasm")
-        .args([
-            "-f",
-            "bin",
-            "-o",
-            out_path.to_str().unwrap(),
-            temp_asm_path.to_str().unwrap(),
-        ])
+        .current_dir(temp_dir.path())
+        .args(["-f", "bin", "-o", "output.bin", "input.asm"])
         .output();
-
-    let _ = fs::remove_file(&temp_asm_path);
 
     let output = match output_res {
         Ok(o) => o,
@@ -66,9 +60,6 @@ pub fn assemble(asm_path: &Path) -> anyhow::Result<AssembleOutput> {
 
     let code = fs::read(&out_path)?;
     let labels = parse_labels(&map_path);
-
-    let _ = fs::remove_file(&out_path);
-    let _ = fs::remove_file(&map_path);
 
     Ok(AssembleOutput { code, labels })
 }

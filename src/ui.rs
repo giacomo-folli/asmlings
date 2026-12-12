@@ -1,28 +1,7 @@
 use crate::constants::*;
 
 pub fn term_width() -> usize {
-    #[cfg(unix)]
-    {
-        use std::os::unix::io::AsRawFd;
-        #[repr(C)]
-        struct Winsize {
-            rows: u16,
-            cols: u16,
-            xpix: u16,
-            ypix: u16,
-        }
-        let mut ws = Winsize { rows: 0, cols: 0, xpix: 0, ypix: 0 };
-        #[cfg(target_os = "macos")]
-        const TIOCGWINSZ: u64 = 0x40087468;
-        #[cfg(not(target_os = "macos"))]
-        const TIOCGWINSZ: u64 = 0x5413;
-        let fd = std::io::stderr().as_raw_fd();
-        let ok = unsafe { libc::ioctl(fd, TIOCGWINSZ, &mut ws) };
-        if ok == 0 && ws.cols > 0 {
-            return ws.cols as usize;
-        }
-    }
-    80
+    crossterm::terminal::size().map(|(cols, _)| cols as usize).unwrap_or(80)
 }
 
 pub fn rule(ch: &str, w: usize) {

@@ -2,7 +2,9 @@ use std::{str::FromStr, sync::OnceLock};
 
 use unicorn_engine::RegisterX86;
 
-use crate::harness::{ProgrammaticCase, ProgrammaticSuite, check_mem, check_reg, set_reg};
+use crate::harness::{
+    ProgrammaticCase, ProgrammaticSuite, check_cstr, check_mem, check_reg, set_reg, write_mem_label,
+};
 
 macro_rules! simple_reg {
     ($reg:ident, $val:expr) => {
@@ -69,7 +71,6 @@ macro_rules! define_exercises {
             }
         }
 
-        #[allow(dead_code)]
         impl ExerciseName {
             pub fn all_names() -> &'static [&'static str] {
                 &[$($string_name),*]
@@ -426,22 +427,7 @@ define_exercises! {
                 name: "Check out_buf ('Hll word!')",
                 setup: |_, _| Ok(()),
                 verify: |emu, labels| {
-                    let mut res = Vec::new();
-                    let expected_str = b"Hll word!\0";
-                    let addr = *labels.get("out_buf").unwrap();
-                    let mut buf = vec![0u8; expected_str.len()];
-                    emu.mem_read(addr, &mut buf).unwrap();
-
-                    let act = String::from_utf8_lossy(&buf).to_string().replace('\0', "\\0");
-                    let exp = String::from_utf8_lossy(expected_str).to_string().replace('\0', "\\0");
-
-                    res.push(crate::exercise::AssertionResult {
-                        passed: buf == expected_str,
-                        name_str: "out_buf".to_string(),
-                        expected_str: exp,
-                        actual_str: act,
-                    });
-                    Ok(res)
+                    Ok(vec![check_cstr(emu, labels, "out_buf", b"Hll word!\0")])
                 }
             }
         ]
@@ -454,78 +440,27 @@ define_exercises! {
                 name: "Check s3 ('ciao aresa')",
                 setup: |_, _| Ok(()),
                 verify: |emu, labels| {
-                    let mut res = Vec::new();
-                    let expected_str = b"ciao aresa\0";
-                    let addr = *labels.get("s3").unwrap();
-                    let mut buf = vec![0u8; expected_str.len()];
-                    emu.mem_read(addr, &mut buf).unwrap();
-
-                    let act = String::from_utf8_lossy(&buf).to_string().replace('\0', "\\0");
-                    let exp = String::from_utf8_lossy(expected_str).to_string().replace('\0', "\\0");
-
-                    res.push(crate::exercise::AssertionResult {
-                        passed: buf == expected_str,
-                        name_str: "s3".to_string(),
-                        expected_str: exp,
-                        actual_str: act,
-                    });
-                    Ok(res)
+                    Ok(vec![check_cstr(emu, labels, "s3", b"ciao aresa\0")])
                 }
             },
             ProgrammaticCase {
                 name: "Check s3 ('he!dl')",
                 setup: |emu, labels| {
-                    let s1_addr = *labels.get("s1").unwrap();
-                    let s2_addr = *labels.get("s2").unwrap();
-                    emu.mem_write(s1_addr, b"hello\0").unwrap();
-                    emu.mem_write(s2_addr, b"world!\0").unwrap();
-                    Ok(())
+                    write_mem_label(emu, labels, "s1", b"hello\0")?;
+                    write_mem_label(emu, labels, "s2", b"world!\0")
                 },
                 verify: |emu, labels| {
-                    let mut res = Vec::new();
-                    let expected_str = b"he!dl\0";
-                    let addr = *labels.get("s3").unwrap();
-                    let mut buf = vec![0u8; expected_str.len()];
-                    emu.mem_read(addr, &mut buf).unwrap();
-
-                    let act = String::from_utf8_lossy(&buf).to_string().replace('\0', "\\0");
-                    let exp = String::from_utf8_lossy(expected_str).to_string().replace('\0', "\\0");
-
-                    res.push(crate::exercise::AssertionResult {
-                        passed: buf == expected_str,
-                        name_str: "s3".to_string(),
-                        expected_str: exp,
-                        actual_str: act,
-                    });
-                    Ok(res)
+                    Ok(vec![check_cstr(emu, labels, "s3", b"he!dl\0")])
                 }
             },
             ProgrammaticCase {
                 name: "Check s3 ('12edc')",
                 setup: |emu, labels| {
-                    let s1_addr = *labels.get("s1").unwrap();
-                    let s2_addr = *labels.get("s2").unwrap();
-                    emu.mem_write(s1_addr, b"1234\0").unwrap();
-                    emu.mem_write(s2_addr, b"abcde\0").unwrap();
-                    Ok(())
+                    write_mem_label(emu, labels, "s1", b"1234\0")?;
+                    write_mem_label(emu, labels, "s2", b"abcde\0")
                 },
                 verify: |emu, labels| {
-                    let mut res = Vec::new();
-                    let expected_str = b"12edc\0";
-                    let addr = *labels.get("s3").unwrap();
-                    let mut buf = vec![0u8; expected_str.len()];
-                    emu.mem_read(addr, &mut buf).unwrap();
-
-                    let act = String::from_utf8_lossy(&buf).to_string().replace('\0', "\\0");
-                    let exp = String::from_utf8_lossy(expected_str).to_string().replace('\0', "\\0");
-
-                    res.push(crate::exercise::AssertionResult {
-                        passed: buf == expected_str,
-                        name_str: "s3".to_string(),
-                        expected_str: exp,
-                        actual_str: act,
-                    });
-                    Ok(res)
+                    Ok(vec![check_cstr(emu, labels, "s3", b"12edc\0")])
                 }
             }
         ]

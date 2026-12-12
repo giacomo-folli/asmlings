@@ -2,12 +2,16 @@ use std::{fs, path::PathBuf};
 
 use tempfile::TempDir;
 
-use crate::exercise::Exercise;
 use crate::{
     assembler::{assemble, parse_labels},
+    commands::is_relevant_asm_event,
     emulator::run_exercise,
+    exercise::Exercise,
+    exercise_tests::ExerciseName,
     state::{read_current_index, write_current_index},
 };
+
+const SAMPLE_EXERCISES: &[&str] = &["01_a", "02_b", "03_c", "04_d", "05_e"];
 
 // read_current_index / write_current_index
 fn tmp_state(dir: &TempDir) -> PathBuf {
@@ -15,44 +19,75 @@ fn tmp_state(dir: &TempDir) -> PathBuf {
 }
 
 #[test]
-fn state_roundtrip() {
+fn state_roundtrip_by_name() {
     let dir = TempDir::new().unwrap();
     let p = tmp_state(&dir);
-    write_current_index(&p, 7).unwrap();
-    assert_eq!(read_current_index(&p), 7);
+    write_current_index(&p, 2, SAMPLE_EXERCISES).unwrap();
+    assert_eq!(fs::read_to_string(&p).unwrap(), "03_c");
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 2);
+}
+
+#[test]
+fn state_survives_exercise_insertion() {
+    let dir = TempDir::new().unwrap();
+    let p = tmp_state(&dir);
+    write_current_index(&p, 2, SAMPLE_EXERCISES).unwrap();
+
+    // Insert a new exercise before "03_c" — progress should follow "03_c" to index 3.
+    let updated_exercises = &["01_a", "01b_inserted", "02_b", "03_c", "04_d", "05_e"];
+    assert_eq!(read_current_index(&p, updated_exercises), 3);
+}
+
+#[test]
+fn state_complete_marker_roundtrip() {
+    let dir = TempDir::new().unwrap();
+    let p = tmp_state(&dir);
+    write_current_index(&p, SAMPLE_EXERCISES.len(), SAMPLE_EXERCISES).unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), SAMPLE_EXERCISES.len());
+}
+
+#[test]
+fn state_legacy_numeric_index_supported() {
+    let dir = TempDir::new().unwrap();
+    let p = tmp_state(&dir);
+    fs::write(&p, "3").unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 3);
+
+    // Out-of-bounds legacy index clamps to total exercises
+    fs::write(&p, "99").unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), SAMPLE_EXERCISES.len());
 }
 
 #[test]
 fn state_missing_file_returns_zero() {
     let dir = TempDir::new().unwrap();
     let p = tmp_state(&dir);
-    // file does not exist
-    assert_eq!(read_current_index(&p), 0);
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 0);
 }
 
 #[test]
 fn state_corrupted_file_returns_zero() {
     let dir = TempDir::new().unwrap();
     let p = tmp_state(&dir);
-    fs::write(&p, "not-a-number").unwrap();
-    assert_eq!(read_current_index(&p), 0);
+    fs::write(&p, "not-a-valid-exercise").unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 0);
 }
 
 #[test]
 fn state_write_overwrites_previous() {
     let dir = TempDir::new().unwrap();
     let p = tmp_state(&dir);
-    write_current_index(&p, 3).unwrap();
-    write_current_index(&p, 9).unwrap();
-    assert_eq!(read_current_index(&p), 9);
+    write_current_index(&p, 1, SAMPLE_EXERCISES).unwrap();
+    write_current_index(&p, 4, SAMPLE_EXERCISES).unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 4);
 }
 
 #[test]
 fn state_zero_roundtrip() {
     let dir = TempDir::new().unwrap();
     let p = tmp_state(&dir);
-    write_current_index(&p, 0).unwrap();
-    assert_eq!(read_current_index(&p), 0);
+    write_current_index(&p, 0, SAMPLE_EXERCISES).unwrap();
+    assert_eq!(read_current_index(&p, SAMPLE_EXERCISES), 0);
 }
 
 // parse_labels  (map-file parser)
@@ -289,23 +324,25 @@ fn test_init_creates_new_dir() {
     assert!(!files.is_empty());
     assert!(files.contains(&std::ffi::OsString::from("01_bare_metal.asm")));
     
-    // Ensure state file was created and contains 0
+    // Ensure state file was created and points to exercise 0
+    let names = ExerciseName::all_names();
     let state_file = exercises_path.join(crate::constants::STATE_FILE);
     assert!(state_file.exists());
-    assert_eq!(read_current_index(&state_file), 0);
+    assert_eq!(read_current_index(&state_file, names), 0);
 }
 
 #[test]
 fn test_init_updates_existing_dir() {
     let dir = TempDir::new().unwrap();
     let exercises_path = dir.path().join("exercises");
+    let names = ExerciseName::all_names();
     
     // 1. Initial creation
     crate::commands::init_mode_in_path(exercises_path.clone(), false).unwrap();
     
     // Write something to state to check it isn't reset
     let state_file = exercises_path.join(crate::constants::STATE_FILE);
-    write_current_index(&state_file, 5).unwrap();
+    write_current_index(&state_file, 5, names).unwrap();
     
     // Modify an existing file's contents
     let bare_metal_path = exercises_path.join("01_bare_metal.asm");
@@ -320,7 +357,7 @@ fn test_init_updates_existing_dir() {
     crate::commands::init_mode_in_path(exercises_path.clone(), false).unwrap();
     
     // Verify state file was NOT overwritten/reset
-    assert_eq!(read_current_index(&state_file), 5);
+    assert_eq!(read_current_index(&state_file, names), 5);
     
     // Verify modified file was NOT overwritten
     let content = fs::read_to_string(&bare_metal_path).unwrap();
@@ -337,13 +374,14 @@ fn test_init_updates_existing_dir() {
 fn test_init_force_overwrites() {
     let dir = TempDir::new().unwrap();
     let exercises_path = dir.path().join("exercises");
+    let names = ExerciseName::all_names();
     
     // 1. Initial creation
     crate::commands::init_mode_in_path(exercises_path.clone(), false).unwrap();
     
     // Write something to state to check it gets reset
     let state_file = exercises_path.join(crate::constants::STATE_FILE);
-    write_current_index(&state_file, 5).unwrap();
+    write_current_index(&state_file, 5, names).unwrap();
     
     // Modify an existing file's contents
     let bare_metal_path = exercises_path.join("01_bare_metal.asm");
@@ -357,7 +395,7 @@ fn test_init_force_overwrites() {
     crate::commands::init_mode_in_path(exercises_path.clone(), true).unwrap();
     
     // Verify state file WAS reset to 0
-    assert_eq!(read_current_index(&state_file), 0);
+    assert_eq!(read_current_index(&state_file, names), 0);
     
     // Verify modified file WAS overwritten back to template
     let content = fs::read_to_string(&bare_metal_path).unwrap();
@@ -366,6 +404,97 @@ fn test_init_force_overwrites() {
 
     // Verify extra file was cleaned
     assert!(!extra_file_path.exists());
+}
+
+#[test]
+fn assemble_handles_spaces_in_path_and_leaves_no_temp_files() {
+    let dir = TempDir::new().unwrap();
+    let spaced_dir = dir.path().join("my exercises folder");
+    fs::create_dir_all(&spaced_dir).unwrap();
+
+    let asm_path = spaced_dir.join("01_bare_metal.asm");
+    fs::write(
+        &asm_path,
+        "section\t.text\n_start:\n    mov ax, [val]\n    hlt\nsection\t.data\nval: dw 0x1337\n",
+    )
+    .unwrap();
+
+    let out = assemble(&asm_path).expect("NASM assembly should succeed in directory with spaces");
+    assert!(!out.code.is_empty());
+    assert!(out.labels.contains_key("val"), "Label 'val' should be parsed from map file");
+
+    let entries: Vec<_> = fs::read_dir(&spaced_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(
+        entries,
+        vec![std::ffi::OsString::from("01_bare_metal.asm")],
+        "Assembler must not leave temporary files in the exercises directory"
+    );
+}
+
+#[test]
+fn missing_labels_in_string_exercises_do_not_panic() {
+    let dir = TempDir::new().unwrap();
+
+    // Missing out_buf in 36_redact_string should fail the assertion gracefully
+    let p36 = write_asm(&dir, "36_redact_string", "_start:\n    hlt\n");
+    let ex36 = Exercise::load(p36).unwrap();
+    let results = run_exercise(&ex36).expect("Missing verify label should not error or panic");
+    assert_eq!(results.len(), 1);
+    assert!(!results[0].passed);
+    assert!(results[0].actual_str.contains("out_buf"));
+
+    // Missing s1 in 37_splice_strings setup should return Err gracefully instead of panicking
+    let p37 = write_asm(&dir, "37_splice_strings", "_start:\n    hlt\nsection .data\ns3: db 0\n");
+    let ex37 = Exercise::load(p37).unwrap();
+    let err = run_exercise(&ex37).expect_err("Missing setup label s1 should return Err");
+    assert!(err.to_string().contains("s1"));
+}
+
+#[test]
+fn watcher_event_filter_matches_only_asm_creates_and_modifies() {
+    use notify::{
+        Event, EventKind,
+        event::{CreateKind, DataChange, ModifyKind, RemoveKind},
+    };
+
+    let asm_mod = Event {
+        kind: EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+        paths: vec![PathBuf::from("exercises/01_bare_metal.asm")],
+        attrs: Default::default(),
+    };
+    assert!(is_relevant_asm_event(&asm_mod));
+
+    let asm_create = Event {
+        kind: EventKind::Create(CreateKind::File),
+        paths: vec![PathBuf::from("exercises/01_bare_metal.asm")],
+        attrs: Default::default(),
+    };
+    assert!(is_relevant_asm_event(&asm_create));
+
+    let state_mod = Event {
+        kind: EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+        paths: vec![PathBuf::from("exercises/.asmlings_state")],
+        attrs: Default::default(),
+    };
+    assert!(!is_relevant_asm_event(&state_mod));
+
+    let swp_mod = Event {
+        kind: EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+        paths: vec![PathBuf::from("exercises/.01_bare_metal.asm.swp")],
+        attrs: Default::default(),
+    };
+    assert!(!is_relevant_asm_event(&swp_mod));
+
+    let asm_remove = Event {
+        kind: EventKind::Remove(RemoveKind::File),
+        paths: vec![PathBuf::from("exercises/01_bare_metal.asm")],
+        attrs: Default::default(),
+    };
+    assert!(!is_relevant_asm_event(&asm_remove));
 }
 
 

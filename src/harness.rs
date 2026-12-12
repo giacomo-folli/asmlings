@@ -11,8 +11,7 @@ pub struct ProgrammaticSuite {
     pub cases:        Vec<ProgrammaticCase>,
 }
 
-pub type SetupFn =
-    fn(&mut Unicorn<'_, ()>, &HashMap<String, u64>) -> anyhow::Result<()>;
+pub type SetupFn = fn(&mut Unicorn<'_, ()>, &HashMap<String, u64>) -> anyhow::Result<()>;
 pub type VerifyFn =
     fn(&Unicorn<'_, ()>, &HashMap<String, u64>) -> anyhow::Result<Vec<AssertionResult>>;
 
@@ -22,8 +21,49 @@ pub struct ProgrammaticCase {
     pub verify: VerifyFn,
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CpuFlag {
+    CF,
+    PF,
+    AF,
+    ZF,
+    SF,
+    OF,
+}
+
+impl CpuFlag {
+    fn bit(self) -> u32 {
+        match self {
+            Self::CF => 0,
+            Self::PF => 2,
+            Self::AF => 4,
+            Self::ZF => 6,
+            Self::SF => 7,
+            Self::OF => 11,
+        }
+    }
+}
+
 pub fn set_reg(emu: &mut Unicorn<'_, ()>, reg: RegisterX86, val: u16) -> anyhow::Result<()> {
     emu.reg_write(reg, val as u64).map_err(|e| anyhow::anyhow!("Failed to write register: {:?}", e))
+}
+
+pub fn write_mem_label(
+    emu: &mut Unicorn<'_, ()>,
+    labels: &HashMap<String, u64>,
+    label_name: &str,
+    bytes: &[u8],
+) -> anyhow::Result<()> {
+    let addr = *labels.get(label_name).ok_or_else(|| {
+        anyhow::anyhow!(
+            "Label '{}' not found in assembled output. Make sure the label is defined in the \
+             exercise.",
+            label_name
+        )
+    })?;
+    emu.mem_write(addr, bytes)
+        .map_err(|e| anyhow::anyhow!("Failed to write memory at '{}': {:?}", label_name, e))
 }
 
 pub fn check_reg(
@@ -45,20 +85,11 @@ pub fn check_reg(
 pub fn check_flag(
     emu: &Unicorn<'_, ()>,
     name: &str,
-    flag: &str,
+    flag: CpuFlag,
     expected: bool,
 ) -> AssertionResult {
     let eflags = emu.reg_read(RegisterX86::EFLAGS).unwrap_or(0) as u32;
-    let bit = match flag {
-        "CF" => 0,
-        "PF" => 2,
-        "AF" => 4,
-        "ZF" => 6,
-        "SF" => 7,
-        "OF" => 11,
-        _ => panic!("Unknown flag in test verify: {}", flag),
-    };
-    let val = (eflags & (1 << bit)) != 0;
+    let val = (eflags & (1 << flag.bit())) != 0;
     AssertionResult {
         passed:       val == expected,
         name_str:     name.to_string(),
@@ -102,15 +133,50 @@ pub fn check_mem(
         passed:       val == expected,
         name_str:     format!("[{}]", label_name),
         expected_str: if size == 2 {
-            format!("0x{:04X}", expected).to_string()
+            format!("0x{:04X}", expected)
         } else {
-            format!("0x{:02X}", expected).to_string()
+            format!("0x{:02X}", expected)
         },
         actual_str:   if size == 2 {
-            format!("0x{:04X}", val).to_string()
+            format!("0x{:04X}", val)
         } else {
-            format!("0x{:02X}", val).to_string()
+            format!("0x{:02X}", val)
         },
+    }
+}
+
+pub fn check_cstr(
+    emu: &Unicorn<'_, ()>,
+    labels: &HashMap<String, u64>,
+    label_name: &str,
+    expected: &[u8],
+) -> AssertionResult {
+    let exp_display = String::from_utf8_lossy(expected).replace('\0', "\\0");
+    let Some(&addr) = labels.get(label_name) else {
+        return AssertionResult {
+            passed:       false,
+            name_str:     label_name.to_string(),
+            expected_str: exp_display,
+            actual_str:   format!("Label '{}' not found", label_name),
+        };
+    };
+
+    let mut buf = vec![0u8; expected.len()];
+    if emu.mem_read(addr, &mut buf).is_err() {
+        return AssertionResult {
+            passed:       false,
+            name_str:     label_name.to_string(),
+            expected_str: exp_display,
+            actual_str:   "Read error".into(),
+        };
+    }
+
+    let act_display = String::from_utf8_lossy(&buf).replace('\0', "\\0");
+    AssertionResult {
+        passed:       buf == expected,
+        name_str:     label_name.to_string(),
+        expected_str: exp_display,
+        actual_str:   act_display,
     }
 }
 
