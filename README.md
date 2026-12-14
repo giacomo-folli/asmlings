@@ -134,6 +134,8 @@ While `asmlings start` is running, you can use these keys in the terminal:
 ## How to use
 Each exercise in the `exercises/` directory is a self-contained `.asm` file demonstrating standard 8086 instructions (e.g., `mov`, `add`, `push`, `pop`, `lodsb`).
 
+New to 8086 assembly? Start with the [Quick Reference and Exercise Index](docs/quick_reference.md).
+
 To complete an exercise, **satisfy all assertions / test cases**. Exercises are verified against programmatic test suites under the hood; once all assertions pass, Asmlings automatically advances you to the next exercise.
 
 ## Who is this for?
